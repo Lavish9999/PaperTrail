@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#0F172A" />
+<title>PaperTrail — Organize the proof. Export the facts.</title>
+
+<!-- jsPDF for client-side PDF generation. Works on GitHub Pages.
+     For an offline Capacitor build, download this file into the project and
+     reference it locally (see Capacitor notes in the README). -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+/* =========================================================================
+   PaperTrail — design tokens
+   Visual direction (per brief): off-white canvas, deep slate ink,
+   muted blue accent, calm status colors. System font stack.
+   Signature element: a continuous vertical "trail" thread that connects
+   timeline events and carries evidence numbers (E1, E2…) into the PDF.
+   ========================================================================= */
+:root{
+  --bg:#F4F6F9;
+  --surface:#FFFFFF;
+  --surface-2:#F8FAFC;
+  --ink:#0F172A;          /* deep slate navy */
+  --ink-2:#475569;        /* secondary text */
+  --ink-3:#94A3B8;        /* muted/labels */
+  --line:#E2E8F0;         /* hairline borders */
+  --line-2:#EEF2F7;
+  --accent:#2F6FB3;       /* muted blue */
+  --accent-ink:#1F4E80;
+  --accent-soft:#E8F0F9;
+  --ok:#15803D; --ok-soft:#E7F4EC;
+  --warn:#B45309; --warn-soft:#FBF0E2;
+  --bad:#B91C1C; --bad-soft:#FBEAEA;
+  --shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+  --shadow-lg:0 12px 40px rgba(15,23,42,.18);
+  --r:16px; --r-sm:11px; --r-lg:22px;
+  --nav-h:64px;
+  --maxw:560px;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+html[data-theme="dark"]{
+  --bg:#0A0F1A;
+  --surface:#121A29;
+  --surface-2:#0F1623;
+  --ink:#E9EEF6;
+  --ink-2:#A7B4C6;
+  --ink-3:#6B7A90;
+  --line:#243043;
+  --line-2:#1B2638;
+  --accent:#5B97D8;
+  --accent-ink:#9CC0EA;
+  --accent-soft:#16263c;
+  --ok:#4ADE80; --ok-soft:#15291d;
+  --warn:#FBBF24; --warn-soft:#2c2310;
+  --bad:#F87171; --bad-soft:#2c1717;
+  --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.4);
+  --shadow-lg:0 12px 40px rgba(0,0,0,.55);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--font);
+  background:var(--bg); color:var(--ink);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  line-height:1.45; overscroll-behavior-y:none;
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important; transition-duration:.001ms !important}
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font-family:inherit;font-size:16px}
+a{color:var(--accent)}
+.hidden{display:none !important}
+
+/* ---- App frame: centered phone column ---- */
+#app{
+  max-width:var(--maxw); margin:0 auto; min-height:100vh;
+  background:var(--bg); position:relative;
+}
+.screen{display:none; padding:0 0 calc(var(--nav-h) + var(--safe-bottom) + 24px)}
+.screen.active{display:block; animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---- Top header ---- */
+.topbar{
+  position:sticky; top:0; z-index:40;
+  background:color-mix(in srgb,var(--bg) 88%, transparent);
+  backdrop-filter:saturate(160%) blur(12px);
+  -webkit-backdrop-filter:saturate(160%) blur(12px);
+  padding:calc(var(--safe-top) + 12px) 18px 12px;
+  border-bottom:1px solid var(--line-2);
+}
+.topbar .row{display:flex;align-items:center;gap:12px;min-height:34px}
+.topbar h1{font-size:22px;font-weight:800;letter-spacing:-.4px;margin:0;flex:1}
+.topbar .sub{color:var(--ink-2);font-size:13px;margin:2px 0 0;font-weight:500}
+.iconbtn{
+  width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.iconbtn:active{transform:scale(.94)}
+.backbtn{display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600;font-size:15px;padding:6px 2px}
+
+/* ---- Content padding ---- */
+.wrap{padding:16px 18px 0}
+
+/* ---- Buttons ---- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:50px;padding:0 20px;border-radius:14px;font-weight:700;font-size:16px;
+  background:var(--ink);color:#fff;width:100%;box-shadow:var(--shadow);transition:transform .12s, opacity .12s;
+}
+html[data-theme="dark"] .btn{background:var(--accent);color:#06101f}
+.btn:active{transform:scale(.985);opacity:.95}
+.btn.accent{background:var(--accent);color:#fff}
+html[data-theme="dark"] .btn.accent{color:#06101f}
+.btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--bad-soft);color:var(--bad);border:1px solid transparent}
+.btn.sm{min-height:42px;font-size:14px;padding:0 14px;border-radius:11px;width:auto}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.btn.block{width:100%}
+
+/* ---- Cards ---- */
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);padding:16px;margin-bottom:14px;
+}
+.card.tap{transition:transform .12s} .card.tap:active{transform:scale(.99)}
+.card h3{margin:0 0 4px;font-size:17px;font-weight:750;letter-spacing:-.2px}
+
+/* ---- Pills / chips ---- */
+.pill{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;
+  padding:5px 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);
+  border:1px solid var(--line);white-space:nowrap;
+}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.pill.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.pill.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.pill.accent{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
+
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 6px;-ms-overflow-style:none;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{
+  flex:0 0 auto;padding:8px 14px;border-radius:999px;background:var(--surface);
+  border:1px solid var(--line);font-size:13px;font-weight:650;color:var(--ink-2);min-height:38px;
+}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+html[data-theme="dark"] .chip.on{background:var(--accent);color:#06101f;border-color:var(--accent)}
+
+/* ---- Search ---- */
+.search{
+  display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);
+  border-radius:13px;padding:0 14px;height:46px;margin-bottom:12px;box-shadow:var(--shadow);
+}
+.search input{border:none;outline:none;background:none;flex:1;color:var(--ink)}
+.search svg{flex:0 0 auto;color:var(--ink-3)}
+
+/* ---- Forms ---- */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;font-weight:700;color:var(--ink-2);margin:0 0 6px}
+.field .hint{font-size:12px;color:var(--ink-3);margin-top:5px;font-weight:500}
+.input,.select,.textarea{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:13px 14px;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.textarea{min-height:96px;resize:vertical;line-height:1.5}
+.input:focus,.select:focus,.textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.input.err,.textarea.err{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+.select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2394A3B8' d='M6 8 0 0h12z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.errmsg{color:var(--bad);font-size:12px;font-weight:600;margin-top:5px}
+
+/* options grid (case type, outcome) */
+.optgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{
+  text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:13px;
+  padding:13px;font-weight:650;font-size:14px;color:var(--ink);display:flex;align-items:center;gap:9px;min-height:54px;
+}
+.opt .emoji{font-size:19px}
+.opt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+
+/* ---- Bottom nav ---- */
+.nav{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:var(--maxw);
+  z-index:50;background:color-mix(in srgb,var(--surface) 92%, transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--line);display:flex;
+  padding-bottom:var(--safe-bottom);height:calc(var(--nav-h) + var(--safe-bottom));
+}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);font-size:10.5px;font-weight:650}
+.nav button.on{color:var(--accent)}
+.nav button svg{width:23px;height:23px}
+
+/* ---- Floating add ---- */
+.fab{
+  position:fixed;right:calc(50% - var(--maxw)/2 + 18px);bottom:calc(var(--nav-h) + var(--safe-bottom) + 18px);
+  width:56px;height:56px;border-radius:18px;background:var(--accent);color:#fff;
+  display:grid;place-items:center;box-shadow:var(--shadow-lg);z-index:45;
+}
+@media (max-width:580px){.fab{right:18px}}
+.fab:active{transform:scale(.92)}
+
+/* ---- Empty states ---- */
+.empty{text-align:center;padding:48px 24px;color:var(--ink-2)}
+.empty .ico{width:64px;height:64px;border-radius:20px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;margin:0 auto 16px;box-shadow:var(--shadow);color:var(--accent)}
+.empty h3{font-size:18px;color:var(--ink);margin:0 0 6px}
+.empty p{font-size:14px;max-width:300px;margin:0 auto 18px;line-height:1.5}
+
+/* ---- Trail / timeline (signature element) ---- */
+.trail{position:relative;margin-left:6px;padding-left:26px}
+.trail::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--accent),var(--line))}
+.tnode{position:relative;margin-bottom:14px}
+.tnode::before{content:"";position:absolute;left:-26px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2.5px solid var(--accent);box-shadow:0 0 0 4px var(--bg)}
+.tnode.imp::before{background:var(--accent)}
+.tdate{font-size:12px;font-weight:750;color:var(--accent-ink);letter-spacing:.2px}
+.tnode .card{margin-bottom:0}
+
+/* evidence chip refs */
+.evref{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;background:var(--accent-soft);color:var(--accent-ink);padding:3px 8px;border-radius:7px;margin:3px 4px 0 0}
+
+/* ---- Readiness meter ---- */
+.meter{height:9px;border-radius:999px;background:var(--line);overflow:hidden}
+.meter > i{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .5s ease}
+.check{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-2);font-size:14px}
+.check:last-child{border-bottom:none}
+.check .mk{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font-size:12px;font-weight:800}
+.check .mk.y{background:var(--ok-soft);color:var(--ok)}
+.check .mk.n{background:var(--line);color:var(--ink-3)}
+
+/* ---- evidence grid ---- */
+.egrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ecard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);transition:transform .12s}
+.ecard:active{transform:scale(.98)}
+.ethumb{height:108px;background:var(--surface-2);display:grid;place-items:center;position:relative;color:var(--ink-3);overflow:hidden}
+.ethumb img{width:100%;height:100%;object-fit:cover}
+.ecard .eb{padding:10px 11px}
+.ecard .et{font-size:13.5px;font-weight:700;line-height:1.3;margin:0 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ecard .em{font-size:11px;color:var(--ink-3);font-weight:600}
+.enum{position:absolute;top:8px;left:8px;background:rgba(15,23,42,.82);color:#fff;font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px}
+.ebadge{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%}
+
+/* ---- Modal / bottom sheet ---- */
+.scrim{position:fixed;inset:0;background:rgba(8,12,22,.5);z-index:60;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.open{opacity:1;pointer-events:auto}
+.sheet{
+  position:fixed;left:50%;transform:translateX(-50%) translateY(100%);bottom:0;width:100%;max-width:var(--maxw);
+  background:var(--surface);z-index:61;border-radius:22px 22px 0 0;box-shadow:var(--shadow-lg);
+  max-height:92vh;display:flex;flex-direction:column;transition:transform .26s cubic-bezier(.22,1,.36,1);
+  padding-bottom:var(--safe-bottom);
+}
+.sheet.open{transform:translateX(-50%) translateY(0)}
+.sheet .grab{width:38px;height:5px;border-radius:999px;background:var(--line);margin:10px auto 0}
+.sheet .shead{display:flex;align-items:center;gap:10px;padding:10px 18px 12px;border-bottom:1px solid var(--line-2)}
+.sheet .shead h2{font-size:18px;font-weight:800;margin:0;flex:1;letter-spacing:-.3px}
+.sheet .sbody{padding:16px 18px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet .sfoot{padding:12px 18px;border-top:1px solid var(--line-2);display:flex;gap:10px;background:var(--surface)}
+.closex{width:34px;height:34px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;color:var(--ink-2)}
+
+/* dialog (confirm) */
+.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);width:min(360px,88vw);background:var(--surface);border-radius:20px;z-index:62;box-shadow:var(--shadow-lg);padding:22px;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.dialog.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.dialog h3{margin:0 0 8px;font-size:18px}
+.dialog p{margin:0 0 18px;color:var(--ink-2);font-size:14px;line-height:1.5}
+.dialog .acts{display:flex;gap:10px}
+
+/* toast */
+.toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-bottom) + 16px);z-index:70;display:flex;flex-direction:column;gap:8px;width:min(420px,90vw);pointer-events:none}
+.toast{background:var(--ink);color:#fff;padding:13px 16px;border-radius:13px;font-size:14px;font-weight:600;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:9px;animation:tin .25s ease}
+html[data-theme="dark"] .toast{background:var(--surface);border:1px solid var(--line)}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* onboarding */
+.onb{position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column;max-width:var(--maxw);margin:0 auto}
+.onb .slides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-ms-overflow-style:none;scrollbar-width:none}
+.onb .slides::-webkit-scrollbar{display:none}
+.onb .slide{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;justify-content:center;padding:40px 32px;text-align:center}
+.onb .slide .big{width:84px;height:84px;border-radius:26px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;margin:0 auto 26px;box-shadow:var(--shadow);color:var(--accent)}
+.onb .slide h2{font-size:25px;font-weight:820;letter-spacing:-.6px;margin:0 0 12px}
+.onb .slide p{font-size:16px;color:var(--ink-2);max-width:330px;margin:0 auto;line-height:1.55}
+.onb .slide.disc .big{color:var(--warn)}
+.onb .foot{padding:18px 28px calc(var(--safe-bottom) + 24px)}
+.dots{display:flex;gap:7px;justify-content:center;margin-bottom:18px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--accent);width:20px;border-radius:999px}
+.skip{text-align:center;margin-top:12px;color:var(--ink-2);font-weight:650;font-size:14px}
+
+/* section header */
+.shdr{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}
+.shdr h2{font-size:15px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--ink-2);margin:0}
+.shdr .lnk{color:var(--accent);font-weight:700;font-size:14px}
+
+.kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line-2);font-size:14px}
+.kv:last-child{border:none}
+.kv .k{color:var(--ink-2);font-weight:600}
+.kv .v{font-weight:700;text-align:right}
+
+.task-row{display:flex;align-items:flex-start;gap:12px;padding:13px 0;border-bottom:1px solid var(--line-2)}
+.cbox{width:24px;height:24px;border-radius:8px;border:2px solid var(--line);flex:0 0 auto;display:grid;place-items:center;margin-top:1px;color:#fff;transition:.15s}
+.cbox.on{background:var(--ok);border-color:var(--ok)}
+.task-row.done .tt{text-decoration:line-through;color:var(--ink-3)}
+
+/* readiness label */
+.rscore{font-size:34px;font-weight:850;letter-spacing:-1px;line-height:1}
+.muted{color:var(--ink-3)}
+.tiny{font-size:12px}
+.center{text-align:center}
+.mt{margin-top:14px}.mb{margin-bottom:14px}
+.disc-note{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:12.5px;font-weight:600;line-height:1.5}
+
+/* stepper */
+.steps{display:flex;gap:6px;margin-bottom:18px}
+.steps i{flex:1;height:4px;border-radius:999px;background:var(--line)}
+.steps i.on{background:var(--accent)}
+
+.filechip{display:inline-flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;margin:4px 6px 0 0}
+
+pre.draft{white-space:pre-wrap;font-family:var(--font);font-size:13.5px;line-height:1.6;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--ink);max-height:340px;overflow:auto}
+</style>
+</head>
+<body>
+
+<!-- ============================= APP SHELL ============================= -->
+<div id="app">
+
+  <!-- CASES / DASHBOARD -->
+  <section id="screen-cases" class="screen active">
+    <div class="topbar">
+      <div class="row">
+        <div style="flex:1">
+          <h1>PaperTrail</h1>
+          <p class="sub">Organize the proof. Export the facts.</p>
+        </div>
+        <button class="iconbtn" aria-label="Settings" onclick="go('settings')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="wrap">
+      <button class="btn accent" onclick="openCreate()">＋ Create New Case</button>
+      <div style="height:14px"></div>
+      <div class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="caseSearch" placeholder="Search cases, businesses, notes…" oninput="renderCases()" />
+      </div>
+      <div class="chips" id="caseFilters"></div>
+      <div id="casesList"></div>
+    </div>
+  </section>
+
+  <!-- TIMELINE -->
+  <section id="screen-timeline" class="screen">
+    <div class="topbar"><div class="row">
+      <div style="flex:1"><h1>Timeline</h1><p class="sub" id="tlCaseName">Select a case</p></div>
+    </div></div>
+    <div class="wrap" id="timelineBody"></div>
+  </section>
+
+  <!-- EVIDENCE -->
+  <section id="screen-evidence" class="screen">
+    <div class="topbar"><div class="row">
+      <div style="flex:1"><h1>Evidence</h1><p class="sub" id="evCaseName">Select a case</p></div>
+    </div></div>
+    <div class="wrap" id="evidenceBody"></div>
+  </section>
+
+  <!-- TASKS -->
+  <section id="screen-tasks" class="screen">
+    <div class="topbar"><div class="row">
+      <div style="flex:1"><h1>Tasks</h1><p class="sub" id="tkCaseName">Follow-ups across your cases</p></div>
+    </div></div>
+    <div class="wrap" id="tasksBody"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="screen-settings" class="screen">
+    <div class="topbar"><div class="row"><div style="flex:1"><h1>Settings</h1><p class="sub">Privacy, data, and appearance</p></div></div></div>
+    <div class="wrap" id="settingsBody"></div>
+  </section>
+
+  <!-- CASE DETAIL -->
+  <section id="screen-detail" class="screen">
+    <div class="topbar">
+      <div class="row"><button class="backbtn" onclick="go('cases')">‹ Cases</button>
+        <div style="flex:1"></div>
+        <button class="iconbtn" aria-label="Edit case" onclick="editCurrentCase()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="wrap" id="detailBody"></div>
+  </section>
+
+</div>
+
+<!-- bottom nav -->
+<nav class="nav" id="bottomNav">
+  <button data-tab="cases" class="on" onclick="go('cases')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Cases</button>
+  <button data-tab="timeline" onclick="go('timeline')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="17" r="2"/><path d="M14 7h6M4 17h6"/></svg>Timeline</button>
+  <button data-tab="evidence" onclick="go('evidence')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 3v6h6"/></svg>Evidence</button>
+  <button data-tab="tasks" onclick="go('tasks')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Tasks</button>
+  <button data-tab="settings" onclick="go('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
+</nav>
+
+<!-- floating add (context aware) -->
+<button class="fab hidden" id="fab" aria-label="Add" onclick="fabAction()">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<!-- generic sheet, dialog, toasts -->
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <div class="shead"><h2 id="sheetTitle">Title</h2><button class="closex" aria-label="Close" onclick="closeSheet()">✕</button></div>
+  <div class="sbody" id="sheetBody"></div>
+  <div class="sfoot" id="sheetFoot"></div>
+</div>
+<div class="dialog" id="dialog" role="alertdialog" aria-modal="true">
+  <h3 id="dlgTitle"></h3><p id="dlgMsg"></p>
+  <div class="acts"><button class="btn ghost" id="dlgCancel">Cancel</button><button class="btn" id="dlgOk">Confirm</button></div>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* =========================================================================
+   PaperTrail — application logic
+   Single file, vanilla JS, IndexedDB. No backend, no accounts, no network
+   (except the jsPDF CDN for export). All data lives on this device.
+
+   Sections:
+     1. IndexedDB layer + helpers
+     2. App state + router/navigation
+     3. UI primitives (toast, sheet, confirm dialog, validation)
+     4. Onboarding
+     5. Dashboard / Cases
+     6. Create-case flow + templates
+     7. Case detail + readiness score
+     8. Timeline
+     9. Evidence (upload, link, preview)
+     10. Tasks
+     11. Drafts generator
+     12. PDF export (packet builder)
+     13. Settings + backup/import
+   ========================================================================= */
+
+/* ----------------------------- 1. DATABASE ----------------------------- */
+const DB_NAME = 'papertrail-v1';
+const DB_VER = 1;
+const STORES = ['cases','events','evidence','blobs','tasks','contacts','settings'];
+let db = null;
+
+function dbInit(){
+  return new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){ reject(new Error('IndexedDB is not available in this browser.')); return; }
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e=>{
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('cases'))    d.createObjectStore('cases',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('events'))   { const s=d.createObjectStore('events',{keyPath:'id'}); s.createIndex('caseId','caseId'); }
+      if(!d.objectStoreNames.contains('evidence')) { const s=d.createObjectStore('evidence',{keyPath:'id'}); s.createIndex('caseId','caseId'); }
+      if(!d.objectStoreNames.contains('blobs'))    d.createObjectStore('blobs',{keyPath:'id'}); // {id, blob}
+      if(!d.objectStoreNames.contains('tasks'))    { const s=d.createObjectStore('tasks',{keyPath:'id'}); s.createIndex('caseId','caseId'); }
+      if(!d.objectStoreNames.contains('contacts')) { const s=d.createObjectStore('contacts',{keyPath:'id'}); s.createIndex('caseId','caseId'); }
+      if(!d.objectStoreNames.contains('settings')) d.createObjectStore('settings',{keyPath:'key'});
+    };
+    req.onsuccess = e=>{ db = e.target.result; resolve(db); };
+    req.onerror = ()=> reject(req.error);
+  });
+}
+function tx(store, mode='readonly'){ return db.transaction(store, mode).objectStore(store); }
+function put(store, val){ return new Promise((res,rej)=>{ const r=tx(store,'readwrite').put(val); r.onsuccess=()=>res(val); r.onerror=()=>rej(r.error); }); }
+function del(store, key){ return new Promise((res,rej)=>{ const r=tx(store,'readwrite').delete(key); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+function getOne(store, key){ return new Promise((res,rej)=>{ const r=tx(store).get(key); r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); }); }
+function getAll(store){ return new Promise((res,rej)=>{ const r=tx(store).getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error); }); }
+function getByCase(store, caseId){ return new Promise((res,rej)=>{ const r=tx(store).index('caseId').getAll(caseId); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error); }); }
+
+const uid = (p='id')=> p+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const now = ()=> new Date().toISOString();
+
+/* ---- entity helpers (all updates bump case.updatedAt) ---- */
+async function touchCase(caseId){ const c=await getOne('cases',caseId); if(c){ c.updatedAt=now(); await put('cases',c);} }
+
+async function createCase(data){
+  const c = Object.assign({
+    id:uid('case'), title:'', type:'other', status:'active',
+    createdAt:now(), updatedAt:now(),
+    businessName:'',contactName:'',phone:'',email:'',website:'',address:'',accountNumber:'',
+    disputedAmount:'',amountPaid:'',refundRequested:'',desiredOutcome:'',
+    summary:'',issueStartDate:'',currentStatus:'',urgency:'medium',notes:'',
+    archived:false, packetExports:[], openItems:[]
+  }, data);
+  return put('cases', c);
+}
+async function updateCase(c){ c.updatedAt=now(); return put('cases',c); }
+async function deleteCase(id){
+  for(const ev of await getByCase('evidence',id)){ if(ev.blobKey) await del('blobs',ev.blobKey); await del('evidence',ev.id); }
+  for(const e of await getByCase('events',id)) await del('events',e.id);
+  for(const t of await getByCase('tasks',id)) await del('tasks',t.id);
+  for(const ct of await getByCase('contacts',id)) await del('contacts',ct.id);
+  return del('cases',id);
+}
+const getCases = ()=> getAll('cases');
+const getCaseById = id=> getOne('cases',id);
+
+async function createTimelineEvent(d){ const e=Object.assign({id:uid('evt'),caseId:'',date:'',time:'',isApproximateDate:false,title:'',description:'',peopleInvolved:'',communicationMethod:'',direction:'',importance:'medium',evidenceIds:[],tags:[],createdAt:now(),updatedAt:now()},d); await put('events',e); await touchCase(e.caseId); return e; }
+async function updateTimelineEvent(e){ e.updatedAt=now(); await put('events',e); await touchCase(e.caseId); return e; }
+async function deleteTimelineEvent(e){ await del('events',e.id); await touchCase(e.caseId); }
+const getTimelineEvents = caseId=> getByCase('events',caseId);
+
+async function createEvidence(d){ const e=Object.assign({id:uid('ev'),caseId:'',title:'',type:'screenshot',evidenceDate:'',fileName:'',fileType:'',fileSize:0,blobKey:'',description:'',source:'',relatedAmount:'',linkedEventIds:[],importance:'medium',includeInPacket:true,tags:[],createdAt:now(),updatedAt:now()},d); await put('evidence',e); await touchCase(e.caseId); return e; }
+async function updateEvidence(e){ e.updatedAt=now(); await put('evidence',e); await touchCase(e.caseId); return e; }
+async function deleteEvidence(e){ if(e.blobKey) await del('blobs',e.blobKey); await del('evidence',e.id); await touchCase(e.caseId); }
+const getEvidence = caseId=> getByCase('evidence',caseId);
+
+async function createTask(d){ const t=Object.assign({id:uid('tsk'),caseId:'',title:'',dueDate:'',status:'open',priority:'medium',notes:'',relatedContact:'',createdAt:now(),updatedAt:now()},d); await put('tasks',t); await touchCase(t.caseId); return t; }
+async function updateTask(t){ t.updatedAt=now(); await put('tasks',t); await touchCase(t.caseId); return t; }
+async function deleteTask(t){ await del('tasks',t.id); await touchCase(t.caseId); }
+const getTasks = caseId=> caseId? getByCase('tasks',caseId): getAll('tasks');
+
+async function getSetting(key,def=null){ const r=await getOne('settings',key); return r? r.value : def; }
+async function setSetting(key,value){ return put('settings',{key,value}); }
+
+/* ------------------------- 2. STATE & ROUTER --------------------------- */
+const App = { tab:'cases', caseId:null, caseCache:[], filter:'all', theme:'light' };
+
+const SCREENS = ['cases','timeline','evidence','tasks','settings','detail'];
+function go(name){
+  // detail is reached via openCase(); the four content tabs need a case selected.
+  if(['timeline','evidence','tasks'].includes(name) && !App.caseId && name!=='tasks'){
+    // tasks can show all; timeline/evidence need a case
+  }
+  SCREENS.forEach(s=> document.getElementById('screen-'+s).classList.toggle('active', s===name));
+  // nav highlight: detail keeps "cases" lit
+  const navName = name==='detail' ? 'cases' : name;
+  document.querySelectorAll('#bottomNav button').forEach(b=> b.classList.toggle('on', b.dataset.tab===navName));
+  App.tab = name;
+  updateFab();
+  if(name==='cases') renderCases();
+  if(name==='timeline') renderTimeline();
+  if(name==='evidence') renderEvidence();
+  if(name==='tasks') renderTasks();
+  if(name==='settings') renderSettings();
+  if(name==='detail') renderDetail();
+  window.scrollTo(0,0);
+}
+function openCase(id){ App.caseId=id; go('detail'); }
+
+function updateFab(){
+  const fab=document.getElementById('fab');
+  const show = (App.tab==='timeline'||App.tab==='evidence'||App.tab==='tasks') && (App.tab==='tasks'||App.caseId);
+  fab.classList.toggle('hidden', !show);
+}
+function fabAction(){
+  if(App.tab==='timeline') openEventSheet();
+  else if(App.tab==='evidence') openEvidenceSheet();
+  else if(App.tab==='tasks') openTaskSheet();
+}
+
+/* --------------------------- 3. UI PRIMITIVES -------------------------- */
+function toast(msg, kind=''){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transform='translateY(8px)'; setTimeout(()=>t.remove(),250); }, 2400);
+}
+let sheetSaveHandler=null;
+function openSheet(title, bodyHTML, footHTML){
+  document.getElementById('sheetTitle').textContent=title;
+  document.getElementById('sheetBody').innerHTML=bodyHTML;
+  document.getElementById('sheetFoot').innerHTML=footHTML||'';
+  document.getElementById('scrim').classList.add('open');
+  document.getElementById('sheet').classList.add('open');
+}
+function closeSheet(){ document.getElementById('scrim').classList.remove('open'); document.getElementById('sheet').classList.remove('open'); sheetSaveHandler=null; }
+function confirmDialog(title,msg,okLabel='Confirm',danger=false){
+  return new Promise(res=>{
+    document.getElementById('dlgTitle').textContent=title;
+    document.getElementById('dlgMsg').textContent=msg;
+    const ok=document.getElementById('dlgOk'), cancel=document.getElementById('dlgCancel'), dlg=document.getElementById('dialog');
+    ok.textContent=okLabel; ok.className='btn'+(danger?' danger':'');
+    dlg.classList.add('open'); document.getElementById('scrim').classList.add('open');
+    const close=v=>{ dlg.classList.remove('open'); document.getElementById('scrim').classList.remove('open'); ok.onclick=null; cancel.onclick=null; res(v); };
+    ok.onclick=()=>close(true); cancel.onclick=()=>close(false);
+  });
+}
+const esc = s=> (s==null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n=>{ const v=parseFloat(n); return isNaN(v)?'':'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+function fmtDate(iso,approx){ if(!iso) return ''; const d=new Date(iso+(iso.length===10?'T00:00:00':'')); if(isNaN(d)) return iso; const s=d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); return approx? 'Around '+d.toLocaleDateString('en-US',{month:'long',year:'numeric'}): s; }
+const fmtFull = iso=>{ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?iso:d.toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); };
+function isEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+function val(id){ const el=document.getElementById(id); return el? el.value.trim():''; }
+
+/* --------------------------- 4. ONBOARDING ----------------------------- */
+const ONB = [
+  {ico:'📂', t:'Build a clean record', p:'Save dates, screenshots, receipts, invoices, photos, and notes in one organized case.'},
+  {ico:'🧭', t:'Turn chaos into a timeline', p:'Create a simple event-by-event history of what happened and attach proof to each step.'},
+  {ico:'📄', t:'Export a professional packet', p:'Generate a PDF with your timeline, evidence index, attachments, and requested resolution.'},
+  {ico:'🔒', t:'Private by default', p:'Your data stays on this device in this version. No account. No server. No cloud upload.'},
+  {ico:'⚠️', t:'Important', p:'PaperTrail helps organize information. It does not provide legal advice, does not predict outcomes, and does not replace a qualified professional.', disc:true},
+];
+function showOnboarding(){
+  const el=document.createElement('div'); el.className='onb'; el.id='onb';
+  el.innerHTML = `
+    <div class="slides" id="onbSlides">
+      ${ONB.map(s=>`<div class="slide ${s.disc?'disc':''}"><div class="big">${s.ico}</div><h2>${s.t}</h2><p>${esc(s.p)}</p></div>`).join('')}
+    </div>
+    <div class="foot">
+      <div class="dots" id="onbDots">${ONB.map((_,i)=>`<i class="${i===0?'on':''}"></i>`).join('')}</div>
+      <button class="btn accent" id="onbNext">Next</button>
+      <div class="skip" id="onbSkip">Skip for now</div>
+    </div>`;
+  document.body.appendChild(el);
+  const slides=el.querySelector('#onbSlides');
+  const dots=[...el.querySelectorAll('#onbDots i')];
+  const next=el.querySelector('#onbNext');
+  const sync=()=>{ const i=Math.round(slides.scrollLeft/slides.clientWidth); dots.forEach((d,k)=>d.classList.toggle('on',k===i)); next.textContent = i>=ONB.length-1?'Start my first case':'Next'; };
+  slides.addEventListener('scroll',()=>{ clearTimeout(slides._t); slides._t=setTimeout(sync,60); });
+  next.onclick=()=>{ const i=Math.round(slides.scrollLeft/slides.clientWidth); if(i>=ONB.length-1){ finishOnb(el,true); } else { slides.scrollTo({left:(i+1)*slides.clientWidth,behavior:'smooth'}); } };
+  el.querySelector('#onbSkip').onclick=()=>finishOnb(el,false);
+}
+async function finishOnb(el, startCase){ await setSetting('onboarded',true); el.remove(); if(startCase) openCreate(); }
+
+/* --------------------------- 5. DASHBOARD ------------------------------ */
+const FILTERS=[['all','All'],['active','Active'],['waiting','Waiting'],['needs','Needs evidence'],['ready','Ready'],['resolved','Resolved'],['archived','Archived']];
+const STATUS_META={
+  active:{label:'Active',cls:'accent'}, waiting:{label:'Waiting on response',cls:'warn'},
+  needs:{label:'Needs evidence',cls:'bad'}, ready:{label:'Ready to export',cls:'ok'},
+  resolved:{label:'Resolved',cls:'ok'}, archived:{label:'Archived',cls:''}
+};
+const TYPES={
+  auto:['🚗','Auto repair / vehicle'], refund:['↩️','Refund / return'], subscription:['🔁','Subscription cancellation'],
+  chargeback:['💳','Credit card chargeback'], insurance:['🛡️','Insurance claim'], warranty:['🧾','Warranty claim'],
+  landlord:['🏠','Landlord / apartment'], contractor:['🔧','Contractor / service'], medical:['🏥','Medical bill'],
+  smallclaims:['⚖️','Small claims prep'], attorney:['📋','Attorney review'], other:['📌','Other']
+};
+
+function renderCaseFilters(){
+  document.getElementById('caseFilters').innerHTML = FILTERS.map(([k,l])=>`<button class="chip ${App.filter===k?'on':''}" onclick="App.filter='${k}';renderCases()">${l}</button>`).join('');
+}
+async function renderCases(){
+  renderCaseFilters();
+  App.caseCache = await getCases();
+  const q = (document.getElementById('caseSearch').value||'').toLowerCase().trim();
+  let list = App.caseCache.slice();
+  // filter
+  list = list.filter(c=>{
+    if(App.filter==='archived') return c.archived;
+    if(c.archived) return false;
+    if(App.filter==='all') return true;
+    if(App.filter==='active') return c.status==='active';
+    if(App.filter==='waiting') return c.status==='waiting';
+    if(App.filter==='needs') return c.status==='needs';
+    if(App.filter==='ready') return c.status==='ready';
+    if(App.filter==='resolved') return c.status==='resolved';
+    return true;
+  });
+  if(q) list = list.filter(c=> (c.title+' '+c.businessName+' '+c.notes+' '+c.summary).toLowerCase().includes(q));
+  list.sort((a,b)=> new Date(b.updatedAt)-new Date(a.updatedAt));
+
+  const el=document.getElementById('casesList');
+  if(!App.caseCache.length){
+    el.innerHTML = emptyState('📂','No cases yet','Create a case when you need to organize proof for a refund, repair dispute, chargeback, complaint, or attorney review.','Create your first case','openCreate()');
+    return;
+  }
+  if(!list.length){ el.innerHTML = `<div class="empty"><h3>Nothing here</h3><p>No cases match this filter or search.</p></div>`; return; }
+
+  // need counts -> compute readiness async per case
+  const rows = await Promise.all(list.map(async c=>{
+    const r = await readiness(c.id, c);
+    const tasks = await getTasks(c.id);
+    const open = tasks.filter(t=>t.status!=='done').length;
+    const sm = STATUS_META[c.status]||STATUS_META.active;
+    const t = TYPES[c.type]||TYPES.other;
+    return `<div class="card tap" onclick="openCase('${c.id}')">
+      <div style="display:flex;align-items:flex-start;gap:10px">
+        <div style="flex:1">
+          <h3>${esc(c.title||'Untitled case')}</h3>
+          <div class="tiny muted" style="margin-bottom:8px">${t[0]} ${esc(t[1])}</div>
+        </div>
+        <span class="pill ${sm.cls}"><span class="dot"></span>${sm.label}</span>
+      </div>
+      ${c.disputedAmount?`<div style="font-size:20px;font-weight:850;letter-spacing:-.5px;margin-bottom:8px">${money(c.disputedAmount)}<span class="tiny muted" style="font-weight:600;margin-left:6px">disputed</span></div>`:''}
+      <div class="tiny muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+        <span>${r.events} events</span><span>${r.evidence} evidence</span><span>${open} open task${open===1?'':'s'}</span>
+      </div>
+      <div class="meter"><i style="width:${r.score}%"></i></div>
+      <div class="tiny muted" style="margin-top:6px;display:flex;justify-content:space-between">
+        <span>Packet: ${r.score}% ${r.label}</span><span>Updated ${fmtDate(c.updatedAt.slice(0,10))}</span>
+      </div>
+    </div>`;
+  }));
+  el.innerHTML = rows.join('');
+}
+function emptyState(ico,title,text,btn,onclick){
+  return `<div class="empty"><div class="ico" style="font-size:28px">${ico}</div><h3>${title}</h3><p>${esc(text)}</p>${btn?`<button class="btn accent" style="max-width:260px;margin:0 auto" onclick="${onclick}">${btn}</button>`:''}</div>`;
+}
+
+/* ------------------- 6. CREATE CASE FLOW + TEMPLATES ------------------- */
+const TEMPLATES = {
+  auto:{ events:['Vehicle dropped off','Issue described','Estimate received','Repair approved','Payment made','Vehicle picked up','Issue continued','Refund requested','Shop response','Complaint or chargeback filed'],
+         evidence:['Estimate','Invoice','Payment receipt','Photos/videos','Text messages','Diagnostic report'] },
+  subscription:{ events:['Subscription started','Cancellation requested','Cancellation confirmation','Charge after cancellation','Refund requested','Company response','Bank dispute filed'],
+         evidence:['Subscription receipt','Cancellation screenshot','Confirmation email','Bank charge screenshot','Support screenshots'] },
+  refund:{ events:['Item purchased','Problem discovered','Return requested','Item shipped back','Business received item','Refund denied/delayed','Follow-up sent'],
+         evidence:['Receipt','Order confirmation','Tracking number','Return label','Photos of item','Support messages'] },
+  chargeback:{ events:['Purchase made','Problem occurred','Merchant contacted','Refund denied/no response','Dispute filed','Evidence submitted','Bank response'],
+         evidence:['Statement charge','Receipt','Merchant communication','Refund policy','Photos/screenshots'] },
+  attorney:{ events:['Issue started','Money paid','Problem discovered','Other party contacted','Response received','No resolution','Documents gathered'],
+         evidence:['Contracts','Invoices','Receipts','Photos','Emails/texts','Complaint documents'] },
+};
+const OUTCOMES=['Refund','Repair','Replacement','Cancellation','Written response','Credit','Documentation','Other'];
+
+let CF = null; // create-case form state
+function openCreate(){
+  CF = { step:1, type:'', title:'',businessName:'',contactName:'',phone:'',email:'',website:'',address:'',accountNumber:'',disputedAmount:'',desiredOutcome:'',summary:'',issueStartDate:'',currentStatus:'',urgency:'medium', firstEvidence:null, firstEvent:null, useTemplate:true };
+  renderCreateStep();
+}
+function renderCreateStep(){
+  const s=CF.step;
+  const dots=`<div class="steps">${[1,2,3,4,5].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`;
+  let body='', title='New case', foot='';
+  if(s===1){
+    title='What kind of issue?';
+    body = dots + `<div class="optgrid">` + Object.entries(TYPES).map(([k,[e,l]])=>
+      `<button class="opt ${CF.type===k?'on':''}" onclick="CF.type='${k}';renderCreateStep()"><span class="emoji">${e}</span><span>${esc(l)}</span></button>`).join('') + `</div>`
+      + (CF.type && TEMPLATES[CF.type] ? `<label class="check" style="margin-top:14px;cursor:pointer"><span class="mk ${CF.useTemplate?'y':'n'}">${CF.useTemplate?'✓':''}</span><span onclick="CF.useTemplate=!CF.useTemplate;renderCreateStep();event.preventDefault()">Pre-fill a suggested checklist of timeline steps & evidence for this type</span></label>`:'');
+    foot = `<button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn accent" ${CF.type?'':'disabled'} onclick="CF.step=2;renderCreateStep()">Next</button>`;
+  } else if(s===2){
+    title='Basic details';
+    body = dots + `
+      <div class="field"><label for="cf_title">Case title *</label><input class="input" id="cf_title" value="${esc(CF.title)}" placeholder="e.g. Kia Repair Dispute"><div class="errmsg hidden" id="cf_title_err">Add a title for this case.</div></div>
+      <div class="field"><label for="cf_biz">Business / person involved</label><input class="input" id="cf_biz" value="${esc(CF.businessName)}" placeholder="e.g. Autosauce Auto Repair"></div>
+      <div class="two">
+        <div class="field"><label for="cf_contact">Contact name</label><input class="input" id="cf_contact" value="${esc(CF.contactName)}"></div>
+        <div class="field"><label for="cf_phone">Phone</label><input class="input" id="cf_phone" type="tel" value="${esc(CF.phone)}"></div>
+      </div>
+      <div class="field"><label for="cf_email">Email</label><input class="input" id="cf_email" type="email" value="${esc(CF.email)}"><div class="errmsg hidden" id="cf_email_err">Enter a valid email or leave blank.</div></div>
+      <div class="two">
+        <div class="field"><label for="cf_web">Website</label><input class="input" id="cf_web" value="${esc(CF.website)}"></div>
+        <div class="field"><label for="cf_acct">Account / order / invoice #</label><input class="input" id="cf_acct" value="${esc(CF.accountNumber)}"></div>
+      </div>
+      <div class="field"><label for="cf_addr">Address</label><input class="input" id="cf_addr" value="${esc(CF.address)}"></div>
+      <div class="two">
+        <div class="field"><label for="cf_amt">Disputed amount</label><input class="input" id="cf_amt" type="text" inputmode="decimal" value="${esc(CF.disputedAmount)}" placeholder="0.00"><div class="errmsg hidden" id="cf_amt_err">Numbers only.</div></div>
+        <div class="field"><label for="cf_out">Desired outcome</label><select class="select" id="cf_out">${['',...OUTCOMES].map(o=>`<option ${CF.desiredOutcome===o?'selected':''}>${o}</option>`).join('')}</select></div>
+      </div>`;
+    foot = `<button class="btn ghost" onclick="CF.step=1;renderCreateStep()">Back</button><button class="btn accent" onclick="saveCreateStep(2)">Next</button>`;
+  } else if(s===3){
+    title='What happened?';
+    body = dots + `
+      <div class="field"><label for="cf_sum">Short summary</label><textarea class="textarea" id="cf_sum" placeholder="A few sentences describing the situation in plain, factual terms.">${esc(CF.summary)}</textarea></div>
+      <div class="field"><label for="cf_start">Date issue started</label><input class="input" id="cf_start" type="date" value="${esc(CF.issueStartDate)}"></div>
+      <div class="field"><label for="cf_cur">Current status</label><input class="input" id="cf_cur" value="${esc(CF.currentStatus)}" placeholder="e.g. Waiting for the shop to respond"></div>
+      <div class="field"><label>Urgency</label><div class="optgrid">${[['low','Low'],['medium','Medium'],['high','High'],['deadline','Deadline soon']].map(([k,l])=>`<button class="opt ${CF.urgency===k?'on':''}" onclick="CF.urgency='${k}';renderCreateStep()">${l}</button>`).join('')}</div></div>`;
+    foot = `<button class="btn ghost" onclick="saveCreateStep(3,2)">Back</button><button class="btn accent" onclick="saveCreateStep(3,4)">Next</button>`;
+  } else if(s===4){
+    title='Add first evidence';
+    body = dots + `<p class="muted tiny mb">Optional — you can add proof anytime. Screenshots, receipts, invoices, and photos make your packet stronger.</p>
+      <div class="field"><label for="cf_evfile">Upload a photo, screenshot, or PDF</label><input class="input" id="cf_evfile" type="file" accept="image/*,application/pdf" onchange="cfPickFile(this)"></div>
+      <div id="cf_evpreview"></div>
+      <div class="field mt"><label for="cf_evtitle">Or add a text note as evidence</label><input class="input" id="cf_evtitle" placeholder="e.g. Shop admitted clogged catalytic converter (text)"></div>
+      <div class="disc-note mt">This packet organizes your facts and documents. It does not replace legal advice.</div>`;
+    foot = `<button class="btn ghost" onclick="CF.step=3;renderCreateStep()">Back</button><button class="btn accent" onclick="saveCreateStep(4,5)">Next</button>`;
+  } else if(s===5){
+    title='First timeline event';
+    body = dots + `<p class="muted tiny mb">Optional — record the first moment this issue started.</p>
+      <div class="two">
+        <div class="field"><label for="cf_edate">Date</label><input class="input" id="cf_edate" type="date" value="${esc(CF.issueStartDate)}"></div>
+        <div class="field"><label for="cf_etime">Time (optional)</label><input class="input" id="cf_etime" type="time"></div>
+      </div>
+      <div class="field"><label for="cf_etitle">Event title</label><input class="input" id="cf_etitle" placeholder="e.g. Dropped vehicle off at shop"></div>
+      <div class="field"><label for="cf_edesc">What happened?</label><textarea class="textarea" id="cf_edesc"></textarea></div>
+      <div class="field"><label for="cf_ewho">Who was involved?</label><input class="input" id="cf_ewho"></div>`;
+    foot = `<button class="btn ghost" onclick="CF.step=4;renderCreateStep()">Back</button><button class="btn accent" onclick="finishCreate()">Create Case</button>`;
+  }
+  openSheet(title, body, foot);
+}
+function saveCreateStep(from, to){
+  if(from===2){
+    CF.title=val('cf_title'); CF.businessName=val('cf_biz'); CF.contactName=val('cf_contact'); CF.phone=val('cf_phone');
+    CF.email=val('cf_email'); CF.website=val('cf_web'); CF.accountNumber=val('cf_acct'); CF.address=val('cf_addr');
+    CF.disputedAmount=val('cf_amt'); CF.desiredOutcome=val('cf_out');
+    let ok=true;
+    if(!CF.title){ document.getElementById('cf_title').classList.add('err'); document.getElementById('cf_title_err').classList.remove('hidden'); ok=false; }
+    if(CF.email && !isEmail(CF.email)){ document.getElementById('cf_email').classList.add('err'); document.getElementById('cf_email_err').classList.remove('hidden'); ok=false; }
+    if(CF.disputedAmount && isNaN(parseFloat(CF.disputedAmount))){ document.getElementById('cf_amt').classList.add('err'); document.getElementById('cf_amt_err').classList.remove('hidden'); ok=false; }
+    if(!ok) return;
+    CF.step=3; renderCreateStep(); return;
+  }
+  if(from===3){ CF.summary=val('cf_sum'); CF.issueStartDate=val('cf_start'); CF.currentStatus=val('cf_cur'); CF.step=to; renderCreateStep(); return; }
+  if(from===4){
+    const t=val('cf_evtitle'); if(t) CF.firstEvidence = Object.assign(CF.firstEvidence||{}, {textTitle:t});
+    CF.step=to; renderCreateStep(); return;
+  }
+}
+let cfFileData=null;
+function cfPickFile(input){
+  const f=input.files[0]; if(!f) return;
+  if(f.size > 25*1024*1024){ toast('File too large (max 25 MB).'); input.value=''; return; }
+  cfFileData=f;
+  CF.firstEvidence = {file:true, fileName:f.name, fileType:f.type, fileSize:f.size};
+  const isImg=f.type.startsWith('image/');
+  const prev=document.getElementById('cf_evpreview');
+  if(isImg){ const url=URL.createObjectURL(f); prev.innerHTML=`<div class="filechip"><img src="${url}" style="width:34px;height:34px;border-radius:6px;object-fit:cover">${esc(f.name)}</div>`; }
+  else prev.innerHTML=`<div class="filechip">📄 ${esc(f.name)}</div>`;
+}
+async function finishCreate(){
+  try{
+    const c = await createCase({
+      title:CF.title, type:CF.type, businessName:CF.businessName, contactName:CF.contactName, phone:CF.phone,
+      email:CF.email, website:CF.website, accountNumber:CF.accountNumber, address:CF.address,
+      disputedAmount:CF.disputedAmount, desiredOutcome:CF.desiredOutcome, summary:CF.summary,
+      issueStartDate:CF.issueStartDate, currentStatus:CF.currentStatus, urgency:CF.urgency
+    });
+    // first evidence
+    if(cfFileData){
+      const blobKey=uid('blob'); await put('blobs',{id:blobKey, blob:cfFileData});
+      await createEvidence({ caseId:c.id, title:cfFileData.name, type: cfFileData.type.startsWith('image/')?'photo':'other', fileName:cfFileData.name, fileType:cfFileData.type, fileSize:cfFileData.size, blobKey, evidenceDate:CF.issueStartDate });
+    }
+    if(CF.firstEvidence && CF.firstEvidence.textTitle){
+      await createEvidence({ caseId:c.id, title:CF.firstEvidence.textTitle, type:'other', evidenceDate:CF.issueStartDate, description:'Text note' });
+    }
+    // first timeline event
+    const etitle=val('cf_etitle');
+    if(etitle){ await createTimelineEvent({ caseId:c.id, date:val('cf_edate')||CF.issueStartDate, time:val('cf_etime'), title:etitle, description:val('cf_edesc'), peopleInvolved:val('cf_ewho'), direction:'problem' }); }
+    // template seed (as open checklist items so the user has guidance without fake events)
+    if(CF.useTemplate && TEMPLATES[CF.type]){
+      c.openItems = TEMPLATES[CF.type].evidence.map(e=>'Collect: '+e);
+      c.suggestedEvents = TEMPLATES[CF.type].events;
+      await updateCase(c);
+    }
+    cfFileData=null; closeSheet(); toast('Case saved'); openCase(c.id);
+  }catch(err){ console.error(err); toast('Could not create case.'); }
+}
+
+/* ---------------------- 7. CASE DETAIL + READINESS --------------------- */
+async function readiness(caseId, caseObj){
+  const c = caseObj || await getCaseById(caseId);
+  const events = await getTimelineEvents(caseId);
+  const ev = await getEvidence(caseId);
+  const tasks = await getTasks(caseId);
+  let score=0;
+  if(c.summary && c.summary.length>10) score+=15;
+  if(c.businessName) score+=10;
+  if(c.disputedAmount || c.desiredOutcome) score+=10;
+  if(events.length>=3) score+=20; else if(events.length>0) score+=Math.round(events.length/3*20);
+  if(ev.length>=3) score+=20; else if(ev.length>0) score+=Math.round(ev.length/3*20);
+  if(ev.some(e=>e.importance==='critical')) score+=10;
+  const majorEvents=events.filter(e=>e.importance==='high'||e.importance==='critical');
+  if(majorEvents.length && majorEvents.every(e=>(e.evidenceIds||[]).length>0)) score+=10;
+  if(tasks.length>0) score+=5;
+  score=Math.min(100,Math.round(score));
+  let label='Needs work'; if(score>=90)label='Packet ready'; else if(score>=70)label='Nearly ready'; else if(score>=40)label='Getting organized';
+  return {score,label,events:events.length,evidence:ev.length,tasks:tasks.length,
+          hasSummary:!!(c.summary&&c.summary.length>10), hasContact:!!c.businessName,
+          hasOutcome:!!c.desiredOutcome, hasAmount:!!c.disputedAmount,
+          exported:(c.packetExports||[]).length>0, eventsArr:events, evArr:ev, tasksArr:tasks};
+}
+
+async function renderDetail(){
+  const c = await getCaseById(App.caseId); if(!c){ go('cases'); return; }
+  const r = await readiness(c.id,c);
+  const sm=STATUS_META[c.status]||STATUS_META.active; const t=TYPES[c.type]||TYPES.other;
+  const tasks=r.tasksArr.filter(x=>x.status!=='done').sort((a,b)=>(a.dueDate||'~').localeCompare(b.dueDate||'~'));
+  const nextTask=tasks[0];
+  const chk = (ok,label)=>`<div class="check"><span class="mk ${ok?'y':'n'}">${ok?'✓':''}</span><span>${label}</span><span style="margin-left:auto" class="tiny ${ok?'':'muted'}">${ok?'Complete':'Add'}</span></div>`;
+  document.getElementById('detailBody').innerHTML = `
+    <h1 style="font-size:24px;font-weight:850;letter-spacing:-.5px;margin:0 0 6px">${esc(c.title||'Untitled case')}</h1>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+      <span class="pill ${sm.cls}"><span class="dot"></span>${sm.label}</span>
+      <span class="pill">${t[0]} ${esc(t[1])}</span>
+      <span class="tiny muted">Updated ${fmtDate(c.updatedAt.slice(0,10))}</span>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div class="tiny muted">Packet readiness</div><div class="rscore">${r.score}%</div><div class="tiny" style="color:var(--accent-ink);font-weight:700">${r.label}</div></div>
+        <div style="text-align:right">
+          ${c.disputedAmount?`<div class="tiny muted">Disputed</div><div style="font-size:18px;font-weight:800">${money(c.disputedAmount)}</div>`:''}
+          ${c.desiredOutcome?`<div class="tiny muted mt">Wants</div><div style="font-weight:700">${esc(c.desiredOutcome)}</div>`:''}
+        </div>
+      </div>
+      <div class="meter mt"><i style="width:${r.score}%"></i></div>
+      <div class="tiny muted mt">Packet readiness measures how organized this case is — not its legal strength.</div>
+      ${nextTask?`<div class="tiny mt" style="color:var(--warn);font-weight:700">Next: ${esc(nextTask.title)}${nextTask.dueDate?' · due '+fmtDate(nextTask.dueDate):''}</div>`:''}
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:10px">Checklist</h3>
+      ${chk(r.hasSummary,'Case summary')}
+      ${chk(r.events>=3,'Timeline (3+ events)')}
+      ${chk(r.evidence>=1,'Evidence added')}
+      ${chk(r.hasOutcome,'Outcome requested')}
+      ${chk(r.hasContact,'Business / contact info')}
+      ${chk(r.exported,'PDF packet exported')}
+    </div>
+
+    <div class="card">
+      <h3>Summary</h3>
+      <p style="color:var(--ink-2);font-size:14px;white-space:pre-wrap">${c.summary?esc(c.summary):'<span class="muted">No summary yet. Tap Edit to add what happened.</span>'}</p>
+    </div>
+
+    <div class="optgrid" style="margin-bottom:14px">
+      <button class="opt" onclick="App.caseId='${c.id}';go('timeline')"><span class="emoji">🧭</span><span>Timeline<br><span class="tiny muted">${r.events} events</span></span></button>
+      <button class="opt" onclick="App.caseId='${c.id}';go('evidence')"><span class="emoji">📎</span><span>Evidence<br><span class="tiny muted">${r.evidence} items</span></span></button>
+      <button class="opt" onclick="App.caseId='${c.id}';go('tasks')"><span class="emoji">✅</span><span>Tasks<br><span class="tiny muted">${tasks.length} open</span></span></button>
+      <button class="opt" onclick="openDrafts('${c.id}')"><span class="emoji">✍️</span><span>Drafts<br><span class="tiny muted">Generate text</span></span></button>
+    </div>
+
+    <button class="btn accent" onclick="openPacketBuilder('${c.id}')">📄 Build Packet (PDF)</button>
+
+    ${(c.packetExports&&c.packetExports.length)?`<div class="card mt"><h3>Recent exports</h3>${c.packetExports.slice(-4).reverse().map(p=>`<div class="kv"><span class="k">${esc(p.type)}</span><span class="v tiny">${fmtDate(p.exportedAt.slice(0,10))}</span></div>`).join('')}</div>`:''}
+
+    <div class="shdr"><h2>Contacts & money</h2></div>
+    <div class="card">
+      ${c.businessName?`<div class="kv"><span class="k">Business / person</span><span class="v">${esc(c.businessName)}</span></div>`:''}
+      ${c.contactName?`<div class="kv"><span class="k">Contact</span><span class="v">${esc(c.contactName)}</span></div>`:''}
+      ${c.phone?`<div class="kv"><span class="k">Phone</span><span class="v">${esc(c.phone)}</span></div>`:''}
+      ${c.email?`<div class="kv"><span class="k">Email</span><span class="v">${esc(c.email)}</span></div>`:''}
+      ${c.accountNumber?`<div class="kv"><span class="k">Account / order #</span><span class="v">${esc(c.accountNumber)}</span></div>`:''}
+      ${c.amountPaid?`<div class="kv"><span class="k">Amount paid</span><span class="v">${money(c.amountPaid)}</span></div>`:''}
+      ${c.refundRequested?`<div class="kv"><span class="k">Refund requested</span><span class="v">${money(c.refundRequested)}</span></div>`:''}
+      ${(!c.businessName&&!c.email&&!c.phone)?'<span class="muted tiny">No contact info yet.</span>':''}
+    </div>
+
+    <div class="card">
+      <h3>Notes</h3>
+      <p style="color:var(--ink-2);font-size:14px;white-space:pre-wrap">${c.notes?esc(c.notes):'<span class="muted">No notes.</span>'}</p>
+    </div>
+
+    <div style="display:flex;gap:10px" class="mt">
+      <button class="btn ghost sm block" onclick="archiveCase('${c.id}')">${c.archived?'Unarchive':'Archive'}</button>
+      <button class="btn danger sm block" onclick="confirmDeleteCase('${c.id}')">Delete</button>
+    </div>
+    <div style="height:20px"></div>`;
+}
+
+async function editCurrentCase(){ if(App.caseId) openCaseEdit(App.caseId); }
+async function openCaseEdit(id){
+  const c=await getCaseById(id);
+  const body=`
+    <div class="field"><label>Case title *</label><input class="input" id="ec_title" value="${esc(c.title)}"></div>
+    <div class="field"><label>Status</label><select class="select" id="ec_status">${Object.entries(STATUS_META).map(([k,v])=>`<option value="${k}" ${c.status===k?'selected':''}>${v.label}</option>`).join('')}</select></div>
+    <div class="field"><label>Type</label><select class="select" id="ec_type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${c.type===k?'selected':''}>${v[1]}</option>`).join('')}</select></div>
+    <div class="field"><label>Summary</label><textarea class="textarea" id="ec_sum">${esc(c.summary)}</textarea></div>
+    <div class="field"><label>Business / person</label><input class="input" id="ec_biz" value="${esc(c.businessName)}"></div>
+    <div class="two">
+      <div class="field"><label>Contact name</label><input class="input" id="ec_contact" value="${esc(c.contactName)}"></div>
+      <div class="field"><label>Phone</label><input class="input" id="ec_phone" type="tel" value="${esc(c.phone)}"></div>
+    </div>
+    <div class="field"><label>Email</label><input class="input" id="ec_email" type="email" value="${esc(c.email)}"></div>
+    <div class="two">
+      <div class="field"><label>Website</label><input class="input" id="ec_web" value="${esc(c.website)}"></div>
+      <div class="field"><label>Account / order #</label><input class="input" id="ec_acct" value="${esc(c.accountNumber)}"></div>
+    </div>
+    <div class="field"><label>Address</label><input class="input" id="ec_addr" value="${esc(c.address)}"></div>
+    <div class="two">
+      <div class="field"><label>Disputed amount</label><input class="input" id="ec_amt" inputmode="decimal" value="${esc(c.disputedAmount)}"></div>
+      <div class="field"><label>Amount paid</label><input class="input" id="ec_paid" inputmode="decimal" value="${esc(c.amountPaid)}"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Refund requested</label><input class="input" id="ec_refund" inputmode="decimal" value="${esc(c.refundRequested)}"></div>
+      <div class="field"><label>Desired outcome</label><select class="select" id="ec_out">${['',...OUTCOMES].map(o=>`<option ${c.desiredOutcome===o?'selected':''}>${o}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Notes</label><textarea class="textarea" id="ec_notes">${esc(c.notes)}</textarea></div>`;
+  openSheet('Edit case', body, `<button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn accent" onclick="saveCaseEdit('${id}')">Save</button>`);
+}
+async function saveCaseEdit(id){
+  const c=await getCaseById(id);
+  const title=val('ec_title'); if(!title){ toast('Case title is required.'); return; }
+  if(val('ec_email') && !isEmail(val('ec_email'))){ toast('Enter a valid email or leave blank.'); return; }
+  Object.assign(c,{title, status:val('ec_status'), type:val('ec_type'), summary:val('ec_sum'),
+    businessName:val('ec_biz'), contactName:val('ec_contact'), phone:val('ec_phone'), email:val('ec_email'),
+    website:val('ec_web'), accountNumber:val('ec_acct'), address:val('ec_addr'),
+    disputedAmount:val('ec_amt'), amountPaid:val('ec_paid'), refundRequested:val('ec_refund'),
+    desiredOutcome:val('ec_out'), notes:val('ec_notes')});
+  await updateCase(c); closeSheet(); toast('Case saved'); renderDetail();
+}
+async function archiveCase(id){
+  const c=await getCaseById(id);
+  const ok=await confirmDialog(c.archived?'Unarchive case?':'Archive case?', c.archived?'This case will appear in your active lists again.':'Archived cases are hidden from the main list but not deleted.', c.archived?'Unarchive':'Archive');
+  if(!ok) return; c.archived=!c.archived; await updateCase(c); toast(c.archived?'Case archived':'Case unarchived'); go('cases');
+}
+async function confirmDeleteCase(id){
+  const ok=await confirmDialog('Delete this case?','This permanently removes the case, its timeline, evidence, files, and tasks. This cannot be undone.','Delete',true);
+  if(!ok) return; await deleteCase(id); App.caseId=null; toast('Case deleted'); go('cases');
+}
+
+/* ------------------------------ 8. TIMELINE ---------------------------- */
+const COMM=['','Phone','Text','Email','In person','Mail','Website/chat','App','Other'];
+const DIRECTIONS=[['','—'],['contacted','I contacted them'],['received','They contacted me'],['payment','Payment made'],['service','Service performed'],['problem','Problem noticed'],['document','Document received'],['deadline','Deadline'],['other','Other']];
+
+async function renderTimeline(){
+  const name=document.getElementById('tlCaseName');
+  const body=document.getElementById('timelineBody');
+  if(!App.caseId){ name.textContent='No case selected'; body.innerHTML=selectCasePrompt('timeline'); return; }
+  const c=await getCaseById(App.caseId); name.textContent=c.title;
+  let events=await getTimelineEvents(App.caseId);
+  const ev=await getEvidence(App.caseId);
+  const evMap={}; ev.forEach((e,i)=>evMap[e.id]=e);
+  const evNum={}; ev.forEach((e,i)=>evNum[e.id]='E'+(i+1));
+  events.sort((a,b)=>(a.date||'~').localeCompare(b.date||'~'));
+
+  const tips=`<details class="card"><summary style="font-weight:700;cursor:pointer">💡 Timeline quality tips</summary>
+    <ul class="tiny muted" style="margin:10px 0 0;padding-left:18px;line-height:1.8">
+      <li>Use exact dates when possible.</li><li>Include who said what.</li><li>Attach proof to major events.</li>
+      <li>Keep emotion out of the timeline.</li><li>Separate facts from opinions.</li><li>Use approximate dates only when needed.</li>
+    </ul></details>`;
+
+  let html=`<button class="btn accent mb" onclick="openEventSheet()">＋ Add timeline event</button>`+tips;
+  if(c.suggestedEvents && c.suggestedEvents.length){
+    html+=`<details class="card"><summary style="font-weight:700;cursor:pointer">📋 Suggested steps for this case type</summary><div class="tiny muted" style="margin-top:8px;line-height:1.9">${c.suggestedEvents.map(s=>'• '+esc(s)).join('<br>')}</div></details>`;
+  }
+  if(!events.length){ html+=emptyState('🧭','No timeline yet','Add the first moment this issue started.','Add first event','openEventSheet()'); body.innerHTML=html; return; }
+
+  html+=`<div class="trail">`+events.map(e=>{
+    const refs=(e.evidenceIds||[]).filter(id=>evMap[id]).map(id=>`<span class="evref">${evNum[id]}</span>`).join('');
+    const imp=(e.importance==='high'||e.importance==='critical');
+    return `<div class="tnode ${imp?'imp':''}">
+      <div class="tdate">${fmtDate(e.date,e.isApproximateDate)}${e.time?' · '+e.time:''}</div>
+      <div class="card tap" onclick="openEventSheet('${e.id}')" style="margin-top:5px">
+        <div style="display:flex;gap:8px"><h3 style="flex:1">${esc(e.title)}</h3>${imp?'<span class="pill bad" style="font-size:10px">Important</span>':''}</div>
+        ${e.description?`<p class="tiny" style="color:var(--ink-2);margin:4px 0 0;white-space:pre-wrap">${esc(e.description)}</p>`:''}
+        ${e.peopleInvolved?`<div class="tiny muted mt">👤 ${esc(e.peopleInvolved)}</div>`:''}
+        ${refs?`<div style="margin-top:6px">${refs}</div>`:''}
+      </div>
+    </div>`;
+  }).join('')+`</div>`;
+  body.innerHTML=html;
+}
+function selectCasePrompt(tab){
+  return emptyState('📂','Select a case first',`Choose a case to see its ${tab}, or create a new one.`,'Go to Cases','go(\'cases\')');
+}
+
+async function openEventSheet(id){
+  if(!App.caseId){ toast('Select a case first.'); return; }
+  const ev=await getEvidence(App.caseId);
+  let e=null; if(id) e=(await getTimelineEvents(App.caseId)).find(x=>x.id===id);
+  e=e||{date:'',time:'',title:'',description:'',peopleInvolved:'',communicationMethod:'',direction:'',importance:'medium',isApproximateDate:false,evidenceIds:[]};
+  const evNum={}; ev.forEach((x,i)=>evNum[x.id]='E'+(i+1));
+  const body=`
+    <div class="field"><label>Date *</label>
+      <input class="input" id="ev_date" type="date" value="${esc(e.date)}">
+      <label class="check" style="cursor:pointer;padding:6px 0"><span class="mk ${e.isApproximateDate?'y':'n'}" id="ev_apx_mk">${e.isApproximateDate?'✓':''}</span><span onclick="toggleApx()">Approximate date (shows “Around …”)</span></label>
+      <input type="hidden" id="ev_apx" value="${e.isApproximateDate?'1':''}">
+    </div>
+    <div class="field"><label>Time (optional)</label><input class="input" id="ev_time" type="time" value="${esc(e.time)}"></div>
+    <div class="field"><label>Event title *</label><input class="input" id="ev_title" value="${esc(e.title)}" placeholder="e.g. Estimate received"></div>
+    <div class="field"><label>What happened?</label><textarea class="textarea" id="ev_desc">${esc(e.description)}</textarea></div>
+    <div class="field"><label>Who was involved?</label><input class="input" id="ev_who" value="${esc(e.peopleInvolved)}"></div>
+    <div class="two">
+      <div class="field"><label>Communication</label><select class="select" id="ev_comm">${COMM.map(o=>`<option ${e.communicationMethod===o?'selected':''}>${o}</option>`).join('')}</select></div>
+      <div class="field"><label>Direction</label><select class="select" id="ev_dir">${DIRECTIONS.map(([k,l])=>`<option value="${k}" ${e.direction===k?'selected':''}>${l}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Importance</label><div class="optgrid">${['low','medium','high','critical'].map(k=>`<button type="button" class="opt ${e.importance===k?'on':''}" data-imp="${k}" onclick="pickImp(this)">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div><input type="hidden" id="ev_imp" value="${e.importance}"></div>
+    ${ev.length?`<div class="field"><label>Attach evidence</label><div>${ev.map(x=>`<label class="filechip" style="cursor:pointer"><input type="checkbox" class="ev_link" value="${x.id}" ${(e.evidenceIds||[]).includes(x.id)?'checked':''} style="margin-right:4px">${evNum[x.id]} ${esc(x.title)}</label>`).join('')}</div></div>`:'<p class="tiny muted">Add evidence from the Evidence tab to attach it here.</p>'}`;
+  const foot=`${id?`<button class="btn danger sm" onclick="delEvent('${id}')">Delete</button>`:'<button class="btn ghost" onclick="closeSheet()">Cancel</button>'}<button class="btn accent" onclick="saveEvent('${id||''}')">Save event</button>`;
+  openSheet(id?'Edit event':'Add event', body, foot);
+}
+function toggleApx(){ const h=document.getElementById('ev_apx'); const on=h.value!=='1'; h.value=on?'1':''; const mk=document.getElementById('ev_apx_mk'); mk.className='mk '+(on?'y':'n'); mk.textContent=on?'✓':''; }
+function pickImp(btn){ document.querySelectorAll('[data-imp]').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); document.getElementById('ev_imp').value=btn.dataset.imp; }
+async function saveEvent(id){
+  const title=val('ev_title'), date=val('ev_date');
+  if(!title){ document.getElementById('ev_title').classList.add('err'); toast('Event title is required.'); return; }
+  if(!date){ document.getElementById('ev_date').classList.add('err'); toast('Date is required.'); return; }
+  const links=[...document.querySelectorAll('.ev_link:checked')].map(c=>c.value);
+  const data={ caseId:App.caseId, date, time:val('ev_time'), title, description:val('ev_desc'),
+    peopleInvolved:val('ev_who'), communicationMethod:val('ev_comm'), direction:val('ev_dir'),
+    importance:document.getElementById('ev_imp').value, isApproximateDate:document.getElementById('ev_apx').value==='1', evidenceIds:links };
+  if(id){ const e=(await getTimelineEvents(App.caseId)).find(x=>x.id===id); Object.assign(e,data); await updateTimelineEvent(e); }
+  else await createTimelineEvent(data);
+  // mirror links onto evidence
+  for(const eid of links){ const evi=(await getEvidence(App.caseId)).find(x=>x.id===eid); if(evi && !(evi.linkedEventIds||[]).length){ /* lightweight */ } }
+  closeSheet(); toast(id?'Timeline event updated':'Timeline event added'); renderTimeline();
+}
+async function delEvent(id){
+  const ok=await confirmDialog('Delete event?','This removes the timeline event. Evidence stays in your library.','Delete',true);
+  if(!ok) return; const e=(await getTimelineEvents(App.caseId)).find(x=>x.id===id); await deleteTimelineEvent(e); closeSheet(); toast('Event deleted'); renderTimeline();
+}
+
+/* ------------------------------ 9. EVIDENCE ---------------------------- */
+const EV_TYPES=['screenshot','photo','receipt','invoice','estimate','contract','email','text message','letter','statement','repair order','warranty','audio note','other'];
+const EV_FILTERS=[['all','All'],['photo','Photos'],['pdf','PDFs'],['receipt','Receipts'],['screenshot','Screenshots'],['critical','Critical'],['unlinked','Unlinked']];
+App.evFilter='all';
+
+async function renderEvidence(){
+  const name=document.getElementById('evCaseName'); const body=document.getElementById('evidenceBody');
+  if(!App.caseId){ name.textContent='No case selected'; body.innerHTML=selectCasePrompt('evidence'); return; }
+  const c=await getCaseById(App.caseId); name.textContent=c.title;
+  let ev=await getEvidence(App.caseId);
+  ev.sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+  const evNum={}; ev.forEach((x,i)=>evNum[x.id]='E'+(i+1));
+  const events=await getTimelineEvents(App.caseId);
+  const linked=new Set(); events.forEach(e=>(e.evidenceIds||[]).forEach(id=>linked.add(id)));
+
+  let html=`<button class="btn accent mb" onclick="openEvidenceSheet()">＋ Add proof</button>
+    <div class="chips">${EV_FILTERS.map(([k,l])=>`<button class="chip ${App.evFilter===k?'on':''}" onclick="App.evFilter='${k}';renderEvidence()">${l}</button>`).join('')}</div>`;
+
+  let filtered=ev.filter(e=>{
+    if(App.evFilter==='all')return true;
+    if(App.evFilter==='pdf')return (e.fileType||'').includes('pdf');
+    if(App.evFilter==='photo')return e.type==='photo'||(e.fileType||'').startsWith('image/');
+    if(App.evFilter==='receipt')return e.type==='receipt';
+    if(App.evFilter==='screenshot')return e.type==='screenshot';
+    if(App.evFilter==='critical')return e.importance==='critical';
+    if(App.evFilter==='unlinked')return !linked.has(e.id);
+    return true;
+  });
+
+  if(!ev.length){ html+=emptyState('📎','No evidence yet','Add screenshots, receipts, invoices, photos, emails, or PDFs that support your timeline.','Add proof','openEvidenceSheet()'); body.innerHTML=html; return; }
+  if(!filtered.length){ html+=`<div class="empty"><h3>Nothing matches</h3><p>No evidence in this filter.</p></div>`; body.innerHTML=html; return; }
+
+  const impColor={low:'var(--ink-3)',medium:'var(--accent)',high:'var(--warn)',critical:'var(--bad)'};
+  const cards=await Promise.all(filtered.map(async e=>{
+    let thumb=`<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 3v6h6"/></svg>`;
+    if(e.blobKey && (e.fileType||'').startsWith('image/')){ const b=await getOne('blobs',e.blobKey); if(b){ thumb=`<img src="${URL.createObjectURL(b.blob)}" alt="">`; } }
+    else if((e.fileType||'').includes('pdf')) thumb=`<div style="font-size:30px">📄</div>`;
+    return `<div class="ecard" onclick="openEvidenceDetail('${e.id}')">
+      <div class="ethumb">${thumb}<span class="enum">${evNum[e.id]}</span><span class="ebadge" style="background:${impColor[e.importance]||'var(--accent)'}"></span></div>
+      <div class="eb"><div class="et">${esc(e.title)}</div><div class="em">${esc(e.type)}${e.evidenceDate?' · '+fmtDate(e.evidenceDate):''}${linked.has(e.id)?' · linked':''}</div></div>
+    </div>`;
+  }));
+  html+=`<div class="egrid">${cards.join('')}</div>`;
+  body.innerHTML=html;
+}
+
+let evFileData=null;
+async function openEvidenceSheet(id){
+  if(!App.caseId){ toast('Select a case first.'); return; }
+  evFileData=null;
+  let e=null; if(id) e=(await getEvidence(App.caseId)).find(x=>x.id===id);
+  e=e||{title:'',type:'screenshot',evidenceDate:'',description:'',source:'',relatedAmount:'',importance:'medium',includeInPacket:true};
+  const body=`
+    ${id?'':`<div class="field"><label>Upload file (image or PDF)</label><input class="input" id="evf" type="file" accept="image/*,application/pdf" onchange="evPickFile(this)"><div id="evf_prev"></div><div class="hint">Files are stored on this device only.</div></div>`}
+    <div class="field"><label>Title *</label><input class="input" id="evs_title" value="${esc(e.title)}" placeholder="e.g. Repair invoice"></div>
+    <div class="two">
+      <div class="field"><label>Type</label><select class="select" id="evs_type">${EV_TYPES.map(t=>`<option ${e.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label>Date of evidence</label><input class="input" id="evs_date" type="date" value="${esc(e.evidenceDate)}"></div>
+    </div>
+    <div class="field"><label>Description</label><textarea class="textarea" id="evs_desc">${esc(e.description)}</textarea></div>
+    <div class="two">
+      <div class="field"><label>Source</label><input class="input" id="evs_src" value="${esc(e.source)}" placeholder="e.g. Email from shop"></div>
+      <div class="field"><label>Related amount</label><input class="input" id="evs_amt" inputmode="decimal" value="${esc(e.relatedAmount)}"></div>
+    </div>
+    <div class="field"><label>Importance</label><div class="optgrid">${['low','medium','high','critical'].map(k=>`<button type="button" class="opt ${e.importance===k?'on':''}" data-eimp="${k}" onclick="pickEImp(this)">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div><input type="hidden" id="evs_imp" value="${e.importance}"></div>
+    <label class="check" style="cursor:pointer"><span class="mk ${e.includeInPacket?'y':'n'}" id="evs_pkt_mk">${e.includeInPacket?'✓':''}</span><span onclick="togglePkt()">Include in PDF packet</span></label>
+    <input type="hidden" id="evs_pkt" value="${e.includeInPacket?'1':''}">`;
+  const foot=`${id?`<button class="btn danger sm" onclick="delEvidence_('${id}')">Delete</button>`:'<button class="btn ghost" onclick="closeSheet()">Cancel</button>'}<button class="btn accent" onclick="saveEvidence_('${id||''}')">Save proof</button>`;
+  openSheet(id?'Edit evidence':'Add proof', body, foot);
+}
+function evPickFile(input){
+  const f=input.files[0]; if(!f) return;
+  if(f.size>25*1024*1024){ toast('File too large (max 25 MB).'); input.value=''; return; }
+  if(!(f.type.startsWith('image/')||f.type.includes('pdf'))){ toast('Unsupported file type. Use an image or PDF.'); input.value=''; return; }
+  evFileData=f;
+  if(!val('evs_title')) document.getElementById('evs_title').value=f.name.replace(/\.[^.]+$/,'');
+  const prev=document.getElementById('evf_prev');
+  if(f.type.startsWith('image/')){ prev.innerHTML=`<div class="filechip"><img src="${URL.createObjectURL(f)}" style="width:34px;height:34px;border-radius:6px;object-fit:cover">${esc(f.name)}</div>`; document.getElementById('evs_type').value='photo'; }
+  else { prev.innerHTML=`<div class="filechip">📄 ${esc(f.name)}</div>`; }
+}
+function pickEImp(b){ document.querySelectorAll('[data-eimp]').forEach(x=>x.classList.remove('on')); b.classList.add('on'); document.getElementById('evs_imp').value=b.dataset.eimp; }
+function togglePkt(){ const h=document.getElementById('evs_pkt'); const on=h.value!=='1'; h.value=on?'1':''; const mk=document.getElementById('evs_pkt_mk'); mk.className='mk '+(on?'y':'n'); mk.textContent=on?'✓':''; }
+async function saveEvidence_(id){
+  const title=val('evs_title'); if(!title){ document.getElementById('evs_title').classList.add('err'); toast('Evidence title is required.'); return; }
+  const data={ caseId:App.caseId, title, type:val('evs_type'), evidenceDate:val('evs_date'), description:val('evs_desc'),
+    source:val('evs_src'), relatedAmount:val('evs_amt'), importance:document.getElementById('evs_imp').value, includeInPacket:document.getElementById('evs_pkt').value==='1' };
+  try{
+    if(id){ const e=(await getEvidence(App.caseId)).find(x=>x.id===id); Object.assign(e,data); await updateEvidence(e); }
+    else{
+      if(evFileData){ const blobKey=uid('blob'); await put('blobs',{id:blobKey,blob:evFileData}); Object.assign(data,{fileName:evFileData.name,fileType:evFileData.type,fileSize:evFileData.size,blobKey}); }
+      await createEvidence(data);
+    }
+    evFileData=null; closeSheet(); toast('Evidence added'); renderEvidence();
+  }catch(err){ console.error(err); toast('Could not save evidence. The file may be too large.'); }
+}
+async function openEvidenceDetail(id){
+  const ev=await getEvidence(App.caseId); const e=ev.find(x=>x.id===id);
+  const num='E'+(ev.sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)).findIndex(x=>x.id===id)+1);
+  let preview='';
+  if(e.blobKey){ const b=await getOne('blobs',e.blobKey); if(b){ if((e.fileType||'').startsWith('image/')) preview=`<img src="${URL.createObjectURL(b.blob)}" style="width:100%;border-radius:12px;margin-bottom:14px">`; else preview=`<div class="filechip mb">📄 ${esc(e.fileName)} (${(e.fileSize/1024).toFixed(0)} KB)</div>`; } }
+  const events=await getTimelineEvents(App.caseId);
+  const links=events.filter(ev2=>(ev2.evidenceIds||[]).includes(id));
+  const body=`${preview}
+    <div class="kv"><span class="k">Evidence #</span><span class="v">${num}</span></div>
+    <div class="kv"><span class="k">Type</span><span class="v">${esc(e.type)}</span></div>
+    ${e.evidenceDate?`<div class="kv"><span class="k">Date</span><span class="v">${fmtDate(e.evidenceDate)}</span></div>`:''}
+    <div class="kv"><span class="k">Importance</span><span class="v">${esc(e.importance)}</span></div>
+    ${e.source?`<div class="kv"><span class="k">Source</span><span class="v">${esc(e.source)}</span></div>`:''}
+    ${e.relatedAmount?`<div class="kv"><span class="k">Related amount</span><span class="v">${money(e.relatedAmount)}</span></div>`:''}
+    <div class="kv"><span class="k">In packet</span><span class="v">${e.includeInPacket?'Yes':'No'}</span></div>
+    ${e.description?`<p class="tiny" style="color:var(--ink-2);margin-top:12px;white-space:pre-wrap">${esc(e.description)}</p>`:''}
+    ${links.length?`<div class="mt"><div class="tiny muted mb">Linked events</div>${links.map(l=>`<div class="filechip">🧭 ${esc(l.title)}</div>`).join('')}</div>`:'<p class="tiny muted mt">Not linked to any timeline event yet.</p>'}`;
+  openSheet(esc(e.title), body, `<button class="btn danger sm" onclick="delEvidence_('${id}')">Delete</button><button class="btn accent" onclick="closeSheet();setTimeout(()=>openEvidenceSheet('${id}'),120)">Edit</button>`);
+}
+async function delEvidence_(id){
+  const ok=await confirmDialog('Delete evidence?','This permanently removes this item and its file from the case.','Delete',true);
+  if(!ok) return; const e=(await getEvidence(App.caseId)).find(x=>x.id===id);
+  // unlink from events
+  const events=await getTimelineEvents(App.caseId);
+  for(const ev2 of events){ if((ev2.evidenceIds||[]).includes(id)){ ev2.evidenceIds=ev2.evidenceIds.filter(x=>x!==id); await updateTimelineEvent(ev2); } }
+  await deleteEvidence(e); closeSheet(); toast('Evidence deleted'); renderEvidence();
+}
+
+/* ------------------------------- 10. TASKS ----------------------------- */
+async function renderTasks(){
+  const name=document.getElementById('tkCaseName'); const body=document.getElementById('tasksBody');
+  const cases=await getCases();
+  const caseMap={}; cases.forEach(c=>caseMap[c.id]=c);
+  let tasks;
+  if(App.caseId){ const c=caseMap[App.caseId]; name.textContent=(c?c.title:'')+' · tasks'; tasks=await getTasks(App.caseId); }
+  else { name.textContent='Follow-ups across your cases'; tasks=await getAll('tasks'); tasks=tasks.filter(t=>{ const c=caseMap[t.caseId]; return c && !c.archived; }); }
+
+  let html=`<button class="btn accent mb" onclick="openTaskSheet()">＋ Add follow-up</button>`;
+  if(!tasks.length){ html+=emptyState('✅','No tasks yet','Add follow-ups so nothing gets forgotten.','Add follow-up','openTaskSheet()'); body.innerHTML=html; return; }
+
+  const today=new Date().toISOString().slice(0,10);
+  const groups={overdue:[],today:[],upcoming:[],done:[]};
+  tasks.forEach(t=>{ if(t.status==='done')groups.done.push(t); else if(t.dueDate&&t.dueDate<today)groups.overdue.push(t); else if(t.dueDate===today)groups.today.push(t); else groups.upcoming.push(t); });
+  const order=[['overdue','Overdue'],['today','Due today'],['upcoming','Upcoming'],['done','Completed']];
+  const prio={high:'bad',medium:'warn',low:''};
+  for(const [k,label] of order){
+    const list=groups[k]; if(!list.length) continue;
+    list.sort((a,b)=>(a.dueDate||'~').localeCompare(b.dueDate||'~'));
+    html+=`<div class="shdr"><h2>${label} (${list.length})</h2></div><div class="card">`+list.map(t=>{
+      const c=caseMap[t.caseId];
+      return `<div class="task-row ${t.status==='done'?'done':''}">
+        <div class="cbox ${t.status==='done'?'on':''}" onclick="toggleTask('${t.id}')">${t.status==='done'?'✓':''}</div>
+        <div style="flex:1" onclick="openTaskSheet('${t.id}')">
+          <div class="tt" style="font-weight:650">${esc(t.title)}</div>
+          <div class="tiny muted" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:3px">
+            ${c?`<span>${esc(c.title)}</span>`:''}${t.dueDate?`<span>${k==='overdue'?'⚠️ ':''}${fmtDate(t.dueDate)}</span>`:''}
+            ${t.priority&&t.priority!=='low'?`<span class="pill ${prio[t.priority]}" style="font-size:9px;padding:2px 7px">${t.priority}</span>`:''}
+            ${t.status==='waiting'?'<span class="pill warn" style="font-size:9px;padding:2px 7px">waiting</span>':''}
+          </div>
+        </div>
+      </div>`;
+    }).join('')+`</div>`;
+  }
+  body.innerHTML=html;
+}
+async function toggleTask(id){ const t=(await getTasks()).find(x=>x.id===id); t.status=t.status==='done'?'open':'done'; await updateTask(t); renderTasks(); }
+async function openTaskSheet(id){
+  const cases=(await getCases()).filter(c=>!c.archived);
+  let t=null; if(id) t=(await getTasks()).find(x=>x.id===id);
+  t=t||{title:'',dueDate:'',status:'open',priority:'medium',notes:'',relatedContact:'',caseId:App.caseId||(cases[0]&&cases[0].id)||''};
+  const body=`
+    <div class="field"><label>Task title *</label><input class="input" id="tk_title" value="${esc(t.title)}" placeholder="e.g. Follow up with credit card company"></div>
+    <div class="field"><label>Related case</label><select class="select" id="tk_case">${cases.map(c=>`<option value="${c.id}" ${t.caseId===c.id?'selected':''}>${esc(c.title)}</option>`).join('')}</select></div>
+    <div class="two">
+      <div class="field"><label>Due date</label><input class="input" id="tk_due" type="date" value="${esc(t.dueDate)}"></div>
+      <div class="field"><label>Priority</label><select class="select" id="tk_prio">${['low','medium','high'].map(p=>`<option ${t.priority===p?'selected':''}>${p}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Status</label><select class="select" id="tk_status">${['open','waiting','done'].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+    <div class="field"><label>Related person / business</label><input class="input" id="tk_contact" value="${esc(t.relatedContact)}"></div>
+    <div class="field"><label>Notes</label><textarea class="textarea" id="tk_notes">${esc(t.notes)}</textarea></div>`;
+  openSheet(id?'Edit task':'Add follow-up', body, `${id?`<button class="btn danger sm" onclick="delTask('${id}')">Delete</button>`:'<button class="btn ghost" onclick="closeSheet()">Cancel</button>'}<button class="btn accent" onclick="saveTask('${id||''}')">Save task</button>`);
+}
+async function saveTask(id){
+  const title=val('tk_title'); if(!title){ document.getElementById('tk_title').classList.add('err'); toast('Task title is required.'); return; }
+  const caseId=val('tk_case'); if(!caseId){ toast('Create a case first to add a task.'); return; }
+  const data={ caseId, title, dueDate:val('tk_due'), priority:val('tk_prio'), status:val('tk_status'), relatedContact:val('tk_contact'), notes:val('tk_notes') };
+  if(id){ const t=(await getTasks()).find(x=>x.id===id); Object.assign(t,data); await updateTask(t); } else await createTask(data);
+  closeSheet(); toast(id?'Task updated':'Task added'); renderTasks();
+}
+async function delTask(id){ const ok=await confirmDialog('Delete task?','This removes the follow-up.','Delete',true); if(!ok)return; const t=(await getTasks()).find(x=>x.id===id); await deleteTask(t); closeSheet(); toast('Task deleted'); renderTasks(); }
+
+/* --------------------------- 11. DRAFTS -------------------------------- */
+const DRAFT_TYPES=[['refund','Refund request'],['followup','Follow-up message'],['chargeback','Chargeback summary'],['attorney','Attorney brief'],['complaint','Complaint summary'],['timeline','Timeline summary']];
+async function openDrafts(caseId){
+  const body=`<p class="tiny muted mb">Drafts are generated only from information you entered. They never invent facts, make legal claims, or guarantee outcomes.</p>
+    <div class="optgrid">${DRAFT_TYPES.map(([k,l])=>`<button class="opt" onclick="genDraft('${caseId}','${k}')"><span>${esc(l)}</span></button>`).join('')}</div>
+    <div id="draftOut"></div>`;
+  openSheet('Drafts', body, '');
+}
+async function genDraft(caseId,type){
+  const c=await getCaseById(caseId);
+  const events=(await getTimelineEvents(caseId)).sort((a,b)=>(a.date||'~').localeCompare(b.date||'~'));
+  const ev=await getEvidence(caseId);
+  const name=await getSetting('userName','');
+  const tl=events.map(e=>`- ${fmtDate(e.date,e.isApproximateDate)}: ${e.title}`).join('\n')||'- (No timeline events entered yet)';
+  const evList=ev.map(e=>`- ${e.title}${e.type?' ('+e.type+')':''}`).join('\n')||'- (No evidence entered yet)';
+  let out='';
+  const amt = c.disputedAmount?money(c.disputedAmount):'(amount not entered)';
+  const outcome = c.desiredOutcome||'(outcome not entered)';
+  const sum = c.summary||'(summary not entered)';
+
+  if(type==='refund'||type==='followup'){
+    out=`Subject: ${type==='refund'?'Request for Resolution':'Following up'} - ${c.title}\n\nHello,\n\n`+
+      `Based on the information entered, I am writing regarding ${sum}\n\n`+
+      `Timeline:\n${tl}\n\nAmount paid/disputed:\n${amt}\n\nRequested resolution:\n${outcome}\n\n`+
+      `Available evidence includes:\n${evList}\n\nPlease provide a written response.\n\nThank you,\n${name||'[Your name]'}`;
+  } else if(type==='chargeback'){
+    out=`CHARGEBACK SUMMARY\nBased on the information entered.\n\n`+
+      `Merchant: ${c.businessName||'(not entered)'}\nAccount/Order #: ${c.accountNumber||'(not entered)'}\n`+
+      `Amount disputed: ${amt}\nRequested resolution: ${outcome}\n\nWhat happened:\n${sum}\n\nTimeline:\n${tl}\n\nSupporting evidence:\n${evList}`;
+  } else if(type==='attorney'){
+    out=`ATTORNEY REVIEW SUMMARY\nBased on the information entered. This document organizes facts and is not legal advice.\n\n`+
+      `Summary:\n${sum}\n\nParties involved:\n- ${c.businessName||'(business not entered)'}${c.contactName?'\n- Contact: '+c.contactName:''}\n\n`+
+      `Key dates:\n${tl}\n\nAmount in dispute: ${amt}\nCurrent status: ${c.currentStatus||'(not entered)'}\nRequested outcome: ${outcome}\n\n`+
+      `Evidence list:\n${evList}\n\nOpen questions / missing items:\n${(c.openItems&&c.openItems.length)?c.openItems.map(i=>'- '+i).join('\n'):'- (none listed)'}`;
+  } else if(type==='complaint'){
+    const full=`Based on the information entered. ${sum} Business: ${c.businessName||'(not entered)'}. Amount disputed: ${amt}. Requested resolution: ${outcome}. Key events: ${events.map(e=>fmtDate(e.date)+' '+e.title).join('; ')}.`;
+    out=full;
+    openSheet('Complaint summary', `<div class="field"><label>Character limit</label><select class="select" id="cl_limit" onchange="trimComplaint()">${[500,1000,2000,4000].map(n=>`<option value="${n}">${n} characters</option>`).join('')}</select></div><pre class="draft" id="complaintOut">${esc(full.slice(0,500))}</pre><input type="hidden" id="complaintFull" value="${esc(full)}"><div class="tiny muted mt" id="cl_count"></div>`, `<button class="btn ghost" onclick="copyText(document.getElementById('complaintOut').textContent)">Copy</button><button class="btn accent" onclick="closeSheet()">Done</button>`);
+    setTimeout(trimComplaint,10); return;
+  } else if(type==='timeline'){
+    out=`TIMELINE SUMMARY — ${c.title}\nBased on the information entered.\n\n${tl}\n\nEvidence on file:\n${evList}`;
+  }
+  document.getElementById('draftOut').innerHTML=`<pre class="draft mt" id="draftText">${esc(out)}</pre>
+    <button class="btn ghost sm mt" onclick="copyText(document.getElementById('draftText').textContent)">Copy to clipboard</button>`;
+}
+function trimComplaint(){ const lim=parseInt(document.getElementById('cl_limit').value); const full=document.getElementById('complaintFull').value; const t=full.slice(0,lim); document.getElementById('complaintOut').textContent=t; document.getElementById('cl_count').textContent=t.length+' / '+lim+' characters'; }
+function copyText(t){ if(navigator.clipboard){ navigator.clipboard.writeText(t).then(()=>toast('Copied')); } else toast('Copy not supported here'); }
+
+/* --------------------------- 12. PDF EXPORT ---------------------------- */
+const PACKETS=[['full','Full Case Packet'],['timeline','Timeline Only'],['attorney','Attorney Summary'],['chargeback','Chargeback Summary'],['refund','Refund Request Summary'],['complaint','Complaint Summary'],['index','Evidence Index Only']];
+function openPacketBuilder(caseId){
+  const body=`<p class="tiny muted mb">Choose what to include. Your packet is generated on this device.</p>
+    <div class="disc-note mb">This packet was created to organize facts, documents, and evidence. It is not legal advice and does not guarantee any outcome. Review with a qualified professional when needed.</div>
+    ${PACKETS.map(([k,l])=>`<button class="card tap" style="width:100%;text-align:left;display:flex;align-items:center;gap:12px" onclick="buildPDF('${caseId}','${k}')"><span style="font-size:22px">📄</span><div><div style="font-weight:700">${l}</div><div class="tiny muted">${packetDesc(k)}</div></div></button>`).join('')}`;
+  openSheet('Build packet', body, '');
+}
+function packetDesc(k){return {full:'Cover, summary, timeline, evidence index + images, money, contacts, open items',timeline:'Cover + chronological timeline only',attorney:'Concise factual brief for professional review',chargeback:'Merchant, amount, timeline, evidence',refund:'Requested resolution + supporting facts',complaint:'Short factual summary',index:'Evidence list with numbers and dates'}[k]||'';}
+
+async function buildPDF(caseId,kind){
+  if(!window.jspdf){ toast('PDF library failed to load. Check your connection.'); return; }
+  closeSheet(); toast('Building packet…');
+  try{
+    const c=await getCaseById(caseId);
+    const events=(await getTimelineEvents(caseId)).sort((a,b)=>(a.date||'~').localeCompare(b.date||'~'));
+    let ev=(await getEvidence(caseId)).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+    const evNum={}; ev.forEach((e,i)=>evNum[e.id]='E'+(i+1));
+    const tasks=await getTasks(caseId);
+    const userName=await getSetting('userName','');
+    const { jsPDF } = window.jspdf;
+    const doc=new jsPDF({unit:'pt',format:'letter'}); // 612 x 792
+    const W=612,H=792,M=54; let y=M;
+    const ink=[15,23,42], gray=[100,116,139], line=[226,232,240], accent=[47,111,179];
+    let page=1;
+    const footer=()=>{ doc.setFontSize(8); doc.setTextColor(...gray); doc.text('PaperTrail · Organized facts & evidence — not legal advice',M,H-30); doc.text('Page '+page,W-M,H-30,{align:'right'}); };
+    const newPage=()=>{ footer(); doc.addPage(); page++; y=M; };
+    const need=(h)=>{ if(y+h>H-60) newPage(); };
+    const h1=(t)=>{ need(40); doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...ink); doc.text(t,M,y); y+=8; doc.setDrawColor(...accent); doc.setLineWidth(2); doc.line(M,y,M+44,y); y+=20; };
+    const para=(label,text)=>{ if(!text)return; need(30); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...gray); doc.text(label.toUpperCase(),M,y); y+=14; doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...ink); const lines=doc.splitTextToSize(String(text),W-2*M); lines.forEach(ln=>{ need(15); doc.text(ln,M,y); y+=15; }); y+=8; };
+    const kvline=(k,v)=>{ if(!v)return; need(16); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...gray); doc.text(k,M,y); doc.setTextColor(...ink); doc.setFont('helvetica','bold'); doc.text(String(v),W-M,y,{align:'right'}); y+=16; };
+
+    // COVER
+    const coverFull = (kind==='full'||kind==='attorney');
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...accent);
+    doc.text('PAPERTRAIL CASE PACKET',M,y); y+=34;
+    doc.setFontSize(26); doc.setTextColor(...ink); const tl=doc.splitTextToSize(c.title||'Untitled case',W-2*M); tl.forEach(l=>{doc.text(l,M,y);y+=30;}); y+=4;
+    doc.setFontSize(11); doc.setFont('helvetica','normal'); doc.setTextColor(...gray);
+    doc.text((TYPES[c.type]||TYPES.other)[1],M,y); y+=26;
+    doc.setDrawColor(...line); doc.setLineWidth(1); doc.line(M,y,W-M,y); y+=22;
+    kvline('Status',(STATUS_META[c.status]||STATUS_META.active).label);
+    kvline('Business / person',c.businessName);
+    kvline('Disputed amount', c.disputedAmount?money(c.disputedAmount):'');
+    kvline('Desired outcome',c.desiredOutcome);
+    kvline('Created',fmtDate(c.createdAt.slice(0,10)));
+    kvline('Exported',fmtDate(new Date().toISOString().slice(0,10)));
+    if(userName) kvline('Prepared by',userName);
+    y+=12;
+    // disclaimer box
+    need(70); doc.setFillColor(251,240,226); doc.setDrawColor(180,83,9); doc.roundedRect(M,y,W-2*M,64,8,8,'FD');
+    doc.setTextColor(120,53,15); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('IMPORTANT',M+14,y+20);
+    doc.setFont('helvetica','normal'); const dl=doc.splitTextToSize('This packet was created to organize facts, documents, and evidence. It is not legal advice and does not guarantee any outcome. Review with a qualified professional when needed.',W-2*M-28); let dy=y+34; dl.forEach(l=>{doc.text(l,M+14,dy);dy+=12;}); y+=78;
+
+    // SUMMARY (full/attorney/refund/chargeback)
+    if(['full','attorney','refund','chargeback'].includes(kind)){
+      newPage(); h1('One-Page Summary');
+      para('What happened',c.summary);
+      para('Who is involved', [c.businessName,c.contactName].filter(Boolean).join(' · '));
+      kvline('Amount disputed', c.disputedAmount?money(c.disputedAmount):'');
+      kvline('Amount paid', c.amountPaid?money(c.amountPaid):'');
+      kvline('Desired outcome',c.desiredOutcome);
+      kvline('Current status',c.currentStatus);
+      y+=6; para('Key dates', events.slice(0,6).map(e=>fmtDate(e.date,e.isApproximateDate)+' — '+e.title).join('\n'));
+      para('Key evidence', ev.filter(e=>e.importance==='critical'||e.importance==='high').map(e=>evNum[e.id]+' '+e.title).join('\n') || ev.slice(0,5).map(e=>evNum[e.id]+' '+e.title).join('\n'));
+    }
+
+    // TIMELINE
+    if(['full','timeline','attorney','chargeback','refund'].includes(kind)){
+      newPage(); h1('Timeline');
+      if(!events.length){ doc.setFontSize(10); doc.setTextColor(...gray); doc.text('No timeline events entered.',M,y); y+=18; }
+      events.forEach(e=>{
+        need(50);
+        doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...accent);
+        doc.text(fmtDate(e.date,e.isApproximateDate)+(e.time?' · '+e.time:''),M,y); y+=15;
+        doc.setTextColor(...ink); doc.setFontSize(11); const tt=doc.splitTextToSize(e.title,W-2*M); tt.forEach(l=>{need(14);doc.text(l,M,y);y+=14;});
+        if(e.description){ doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...gray); const dd=doc.splitTextToSize(e.description,W-2*M); dd.forEach(l=>{need(13);doc.text(l,M,y);y+=13;}); }
+        const refs=(e.evidenceIds||[]).filter(id=>evNum[id]).map(id=>evNum[id]).join(', ');
+        if(refs){ doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...accent); doc.text('Evidence: '+refs,M,y); y+=13; }
+        y+=8; doc.setDrawColor(...line); doc.setLineWidth(.5); doc.line(M,y-4,W-M,y-4);
+      });
+    }
+
+    // EVIDENCE INDEX
+    if(['full','attorney','chargeback','index','refund'].includes(kind) && ev.length){
+      newPage(); h1('Evidence Index');
+      doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...gray);
+      doc.text('#',M,y); doc.text('TITLE',M+34,y); doc.text('TYPE',M+260,y); doc.text('DATE',M+360,y); doc.text('IMP.',M+450,y); y+=6;
+      doc.setDrawColor(...line); doc.line(M,y,W-M,y); y+=14;
+      ev.forEach(e=>{ need(16); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...accent); doc.text(evNum[e.id],M,y);
+        doc.setFont('helvetica','normal'); doc.setTextColor(...ink); doc.text(doc.splitTextToSize(e.title,210)[0],M+34,y);
+        doc.setTextColor(...gray); doc.setFontSize(8.5); doc.text((e.type||'').slice(0,16),M+260,y); doc.text(e.evidenceDate?fmtDate(e.evidenceDate):'—',M+360,y); doc.text((e.importance||'').slice(0,4),M+450,y); y+=15; });
+    }
+
+    // MONEY
+    if(kind==='full'){
+      newPage(); h1('Money Summary');
+      kvline('Amount paid', c.amountPaid?money(c.amountPaid):'');
+      kvline('Amount disputed', c.disputedAmount?money(c.disputedAmount):'');
+      kvline('Refund requested', c.refundRequested?money(c.refundRequested):'');
+      const related=ev.filter(e=>e.relatedAmount).map(e=>evNum[e.id]+': '+money(e.relatedAmount)+' — '+e.title);
+      if(related.length){ y+=6; para('Amounts noted on evidence', related.join('\n')); }
+
+      h1('Contacts / Parties');
+      kvline('Business / person',c.businessName); kvline('Contact name',c.contactName);
+      kvline('Phone',c.phone); kvline('Email',c.email); kvline('Website',c.website);
+      kvline('Address',c.address); kvline('Account / order / invoice #',c.accountNumber);
+
+      h1('Open Questions / Missing Items');
+      if(c.openItems&&c.openItems.length){ c.openItems.forEach(i=>{ need(15); doc.setFontSize(10); doc.setTextColor(...ink); doc.text('• '+i,M,y); y+=15; }); }
+      else { doc.setFontSize(10); doc.setTextColor(...gray); doc.text('None listed.',M,y); y+=15; }
+      const openTasks=tasks.filter(t=>t.status!=='done');
+      if(openTasks.length){ y+=6; doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...gray); doc.text('OPEN FOLLOW-UPS',M,y); y+=14; openTasks.forEach(t=>{ need(14); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text('• '+t.title+(t.dueDate?' (due '+fmtDate(t.dueDate)+')':''),M,y); y+=14; }); }
+    }
+
+    // ATTACHMENTS (images) for full packet
+    if(kind==='full'){
+      const imgs=ev.filter(e=>e.includeInPacket && e.blobKey && (e.fileType||'').startsWith('image/'));
+      for(const e of imgs){
+        const b=await getOne('blobs',e.blobKey); if(!b) continue;
+        const dataUrl=await blobToDataURL(b.blob);
+        const dims=await imgDims(dataUrl);
+        newPage(); h1('Attachment '+evNum[e.id]);
+        doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text(e.title,M,y); y+=15;
+        doc.setFontSize(9); doc.setTextColor(...gray); doc.text([e.type, e.evidenceDate?fmtDate(e.evidenceDate):''].filter(Boolean).join(' · '),M,y); y+=8;
+        if(e.description){ const dd=doc.splitTextToSize(e.description,W-2*M); dd.forEach(l=>{doc.text(l,M,y);y+=12;}); }
+        y+=6;
+        const maxW=W-2*M, maxH=H-y-70; let w=dims.w,h=dims.h; const ratio=Math.min(maxW/w,maxH/h,1); w*=ratio; h*=ratio;
+        try{ doc.addImage(dataUrl,'JPEG',M,y,w,h); }catch(_){ try{ doc.addImage(dataUrl,'PNG',M,y,w,h); }catch(__){} }
+        y+=h+10;
+      }
+      // PDFs listed (V1: list, don't embed)
+      const pdfs=ev.filter(e=>e.includeInPacket && (e.fileType||'').includes('pdf'));
+      if(pdfs.length){ newPage(); h1('Attached PDF Files'); doc.setFontSize(9.5); doc.setTextColor(...gray); doc.text('These PDF files are stored in the app and referenced here by name:',M,y); y+=18; pdfs.forEach(e=>{ need(15); doc.setTextColor(...ink); doc.setFontSize(10); doc.text('• '+evNum[e.id]+'  '+(e.fileName||e.title),M,y); y+=15; }); }
+    }
+
+    footer();
+    const fname='PaperTrail-'+(c.title||'Case').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')+'-'+new Date().toISOString().slice(0,10)+'.pdf';
+    doc.save(fname);
+    // record export
+    c.packetExports=c.packetExports||[]; c.packetExports.push({id:uid('exp'),caseId,type:(PACKETS.find(p=>p[0]===kind)||['',kind])[1],exportedAt:now(),filename:fname});
+    await updateCase(c);
+    toast('PDF exported'); if(App.tab==='detail') renderDetail();
+  }catch(err){ console.error(err); toast('PDF export failed. Try fewer/large images.'); }
+}
+function blobToDataURL(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(blob); }); }
+function imgDims(url){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res({w:i.naturalWidth,h:i.naturalHeight}); i.onerror=()=>res({w:600,h:400}); i.src=url; }); }
+
+/* ----------------------------- 13. SETTINGS ---------------------------- */
+async function renderSettings(){
+  const dark=App.theme==='dark';
+  const userName=await getSetting('userName','');
+  const cases=await getCases();
+  document.getElementById('settingsBody').innerHTML=`
+    <div class="card">
+      <h3>Appearance</h3>
+      <label class="task-row" style="border:none;cursor:pointer"><div style="flex:1">Dark mode</div>
+        <div class="cbox ${dark?'on':''}" id="darkToggle" onclick="toggleDark()">${dark?'✓':''}</div></label>
+    </div>
+    <div class="card">
+      <h3>Export</h3>
+      <div class="field"><label>Your name (optional, used on packets)</label><input class="input" id="setName" value="${esc(userName)}" onchange="setSetting('userName',this.value);toast('Saved')"></div>
+      <div class="field"><label>App lock</label><div class="filechip">🔒 Face ID / passcode — available in the iOS app version</div></div>
+    </div>
+    <div class="card">
+      <h3>Your data</h3>
+      <p class="tiny muted mb">${cases.length} case${cases.length===1?'':'s'} stored on this device.</p>
+      <button class="btn ghost sm block mb" onclick="exportBackup()">⬇︎ Download backup (.json)</button>
+      <button class="btn ghost sm block mb" onclick="document.getElementById('importFile').click()">⬆︎ Import backup</button>
+      <input type="file" id="importFile" accept="application/json" class="hidden" onchange="importBackup(this)">
+      <button class="btn danger sm block" onclick="deleteAllData()">Delete all data</button>
+    </div>
+    <div class="card">
+      <h3>Privacy</h3>
+      <p class="tiny" style="color:var(--ink-2);line-height:1.6">Your data is stored on this device in this version. No account, no server, and no cloud upload. Deleting your browser or app data may remove your cases — export important packets and backups. No analytics. No third-party tracking.</p>
+    </div>
+    <div class="card">
+      <h3>Legal</h3>
+      <p class="tiny" style="color:var(--ink-2);line-height:1.6">PaperTrail helps organize facts, documents, and evidence. It does not provide legal advice, does not predict outcomes, and does not replace a qualified professional.</p>
+    </div>
+    <p class="tiny muted center mt">PaperTrail v1.0 · Organize the proof. Export the facts.</p>
+    <div style="height:20px"></div>`;
+}
+async function toggleDark(){ App.theme = App.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=App.theme; document.querySelector('meta[name=theme-color]').content = App.theme==='dark'?'#0A0F1A':'#0F172A'; await setSetting('theme',App.theme); renderSettings(); }
+
+async function exportBackup(){
+  try{
+    const data={ version:DB_VER, exportedAt:now(), cases:await getAll('cases'), events:await getAll('events'), evidence:await getAll('evidence'), tasks:await getAll('tasks'), contacts:await getAll('contacts'), settings:await getAll('settings'), files:[] };
+    // include files as base64 (warn if large)
+    const blobs=await getAll('blobs'); let total=0;
+    for(const b of blobs){ total+=b.blob.size; }
+    if(total>40*1024*1024){ const ok=await confirmDialog('Large backup','Your files are large ('+(total/1048576).toFixed(0)+' MB). The backup will include them and may be slow. Continue?','Continue'); if(!ok)return; }
+    for(const b of blobs){ data.files.push({id:b.id, dataUrl:await blobToDataURL(b.blob)}); }
+    const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='PaperTrail-backup-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+    toast('Backup downloaded');
+  }catch(err){ console.error(err); toast('Backup failed.'); }
+}
+async function importBackup(input){
+  const f=input.files[0]; if(!f) return;
+  const ok=await confirmDialog('Import backup?','This adds the cases, evidence, and files from the backup to this device. Existing data is kept.','Import');
+  if(!ok){ input.value=''; return; }
+  try{
+    const data=JSON.parse(await f.text());
+    if(!data.cases) throw new Error('Invalid backup file.');
+    for(const c of data.cases||[]) await put('cases',c);
+    for(const e of data.events||[]) await put('events',e);
+    for(const e of data.evidence||[]) await put('evidence',e);
+    for(const t of data.tasks||[]) await put('tasks',t);
+    for(const ct of data.contacts||[]) await put('contacts',ct);
+    for(const s of data.settings||[]) await put('settings',s);
+    for(const file of data.files||[]){ const blob=await (await fetch(file.dataUrl)).blob(); await put('blobs',{id:file.id, blob}); }
+    toast('Backup imported'); renderSettings(); App.caseId=null;
+  }catch(err){ console.error(err); toast('Import failed — invalid backup file.'); }
+  input.value='';
+}
+async function deleteAllData(){
+  const ok=await confirmDialog('Delete all data?','This permanently erases every case, timeline, evidence file, and task on this device. This cannot be undone.','Delete everything',true);
+  if(!ok) return;
+  for(const s of STORES){ if(s==='settings') continue; await new Promise(r=>{ const req=tx(s,'readwrite').clear(); req.onsuccess=r; req.onerror=r; }); }
+  App.caseId=null; toast('All data deleted'); go('cases');
+}
+
+/* ------------------------------- BOOT ---------------------------------- */
+(async function boot(){
+  try{ await dbInit(); }
+  catch(err){ document.getElementById('app').innerHTML='<div class="empty" style="padding-top:120px"><div class="ico" style="font-size:28px">⚠️</div><h3>Storage unavailable</h3><p>PaperTrail needs on-device storage (IndexedDB), which is blocked in this browser. Try a normal (non-private) window.</p></div>'; return; }
+  App.theme = await getSetting('theme','light');
+  document.documentElement.dataset.theme=App.theme;
+  document.querySelector('meta[name=theme-color]').content = App.theme==='dark'?'#0A0F1A':'#0F172A';
+  go('cases');
+  const onboarded=await getSetting('onboarded',false);
+  if(!onboarded) showOnboarding();
+})();
+</script>
+</body>
+</html>
