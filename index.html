@@ -325,6 +325,153 @@ pre.draft{white-space:pre-wrap;font-family:var(--font);font-size:13.5px;line-hei
 </style>
 </head>
 <body>
+<!-- ===================== PAPERTRAIL LAUNCH SPLASH ===================== -->
+<!-- Self-contained overlay. To remove the splash entirely, delete this block,
+     the matching splash control script (id pt-splash-js) near end of body, and the two
+     localStorage 'papertrail_theme' mirror lines in the app script. -->
+<style id="pt-splash-style">
+#ptSplash{
+  position:fixed; inset:0; z-index:99999;
+  display:flex; align-items:center; justify-content:center;
+  padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  text-align:center; overflow:hidden;
+  --s-bg:#F4F6F9; --s-card:#FFFFFF; --s-ink:#0F172A; --s-ink2:#475569;
+  --s-line:#E2E8F0; --s-accent:#2F6FB3; --s-soft:#E8F0F9; --s-seal:#FFFFFF;
+  background:var(--s-bg); color:var(--s-ink);
+  transition:opacity .55s ease, transform .55s ease, filter .55s ease;
+}
+#ptSplash[data-splash-theme="dark"]{
+  --s-bg:#0A0F1A; --s-card:#121A29; --s-ink:#E9EEF6; --s-ink2:#A7B4C6;
+  --s-line:#243043; --s-accent:#5B97D8; --s-soft:#16263C; --s-seal:#06101F;
+}
+#ptSplash.pt-exit{ opacity:0; transform:scale(.985); filter:blur(6px); pointer-events:none; }
+
+#ptSplash .pt-stage{ position:relative; display:flex; flex-direction:column; align-items:center; }
+#ptSplash .pt-glow{
+  position:absolute; top:-6px; left:50%; width:min(340px,86vw); height:min(340px,86vw);
+  transform:translateX(-50%);
+  background:radial-gradient(closest-side, color-mix(in srgb,var(--s-accent) 16%, transparent), transparent 72%);
+  opacity:0; pointer-events:none; z-index:0;
+}
+#ptSplash .pt-logo{ position:relative; z-index:1; width:clamp(118px,34vw,168px); height:auto; display:block; }
+
+/* element base (pre-animation) states */
+#ptSplash .pt-doc{ opacity:0; transform-box:fill-box; transform-origin:center; transform:scale(.92); }
+#ptSplash .pt-sheet{ opacity:0; transform:translate(-8px,-8px); }
+#ptSplash .pt-line{ opacity:0; transform-box:fill-box; transform-origin:left center; transform:scaleX(.18); }
+#ptSplash .ln2, #ptSplash .ln3{ --o:.5; }
+#ptSplash .pt-trail{ stroke-dasharray:74; stroke-dashoffset:74; }
+#ptSplash .pt-trail-dot{ opacity:0; }
+#ptSplash .pt-seal{ opacity:0; transform-box:fill-box; transform-origin:center; transform:scale(.5); }
+#ptSplash .pt-check{ stroke-dasharray:26; stroke-dashoffset:26; }
+
+#ptSplash .pt-wordmark{
+  position:relative; z-index:1; margin-top:22px;
+  font-size:clamp(26px,7.4vw,34px); font-weight:700; letter-spacing:-.02em;
+  opacity:0; transform:translateY(8px);
+}
+#ptSplash .pt-w2{ color:var(--s-accent); }
+#ptSplash .pt-tagline{
+  position:relative; z-index:1; margin-top:9px;
+  font-size:clamp(13px,3.6vw,15px); font-weight:500; color:var(--s-ink2);
+  opacity:0; letter-spacing:.01em;
+}
+#ptSplash .pt-skip{
+  position:absolute; bottom:max(18px,env(safe-area-inset-bottom)); right:18px;
+  font-size:13px; font-weight:600; color:var(--s-ink2);
+  padding:9px 15px; border-radius:999px; border:1px solid var(--s-line);
+  background:color-mix(in srgb,var(--s-card) 70%, transparent);
+  opacity:0; transition:opacity .3s ease, color .15s ease, border-color .15s ease;
+  min-height:38px;
+}
+#ptSplash .pt-skip:hover{ color:var(--s-ink); border-color:var(--s-accent); }
+#ptSplash .pt-skip:focus-visible{ outline:2px solid var(--s-accent); outline-offset:2px; }
+
+@keyframes pt-fade{ to{ opacity:1 } }
+@keyframes pt-doc-in{ to{ opacity:1; transform:scale(1) } }
+@keyframes pt-sheet-in{ to{ opacity:.5; transform:translate(0,0) } }
+@keyframes pt-line-in{ to{ opacity:var(--o,1); transform:scaleX(1) } }
+@keyframes pt-draw{ to{ stroke-dashoffset:0 } }
+@keyframes pt-seal-in{ 60%{ transform:scale(1.08) } to{ opacity:1; transform:scale(1) } }
+@keyframes pt-word-in{ to{ opacity:1; transform:translateY(0) } }
+
+/* ---- FULL timeline (first launch) ---- */
+#ptSplash.pt-full .pt-glow{ animation:pt-fade .8s ease .15s forwards; }
+#ptSplash.pt-full .pt-doc{ animation:pt-doc-in .6s cubic-bezier(.2,.7,.2,1) .2s forwards; }
+#ptSplash.pt-full .pt-sheet-a{ animation:pt-sheet-in .55s cubic-bezier(.2,.7,.2,1) .45s forwards; }
+#ptSplash.pt-full .pt-sheet-b{ animation:pt-sheet-in .55s cubic-bezier(.2,.7,.2,1) .52s forwards; }
+#ptSplash.pt-full .ln1{ animation:pt-line-in .4s ease .55s forwards; }
+#ptSplash.pt-full .ln2{ animation:pt-line-in .4s ease .63s forwards; }
+#ptSplash.pt-full .ln3{ animation:pt-line-in .4s ease .71s forwards; }
+#ptSplash.pt-full .pt-trail{ animation:pt-draw .5s cubic-bezier(.4,0,.2,1) .75s forwards; }
+#ptSplash.pt-full .pt-trail-dot{ animation:pt-fade .25s ease 1.15s forwards; }
+#ptSplash.pt-full .pt-seal{ animation:pt-seal-in .45s cubic-bezier(.2,.8,.2,1) 1.05s forwards; }
+#ptSplash.pt-full .pt-check{ animation:pt-draw .35s ease 1.18s forwards; }
+#ptSplash.pt-full .pt-wordmark{ animation:pt-word-in .5s cubic-bezier(.2,.7,.2,1) 1.25s forwards; }
+#ptSplash.pt-full .pt-tagline{ animation:pt-fade .5s ease 1.55s forwards; }
+#ptSplash.pt-full .pt-skip{ animation:pt-fade .4s ease .8s forwards; }
+
+/* ---- MINI (returning users) ---- */
+#ptSplash.pt-mini .pt-sheet{ opacity:.45; transform:none; }
+#ptSplash.pt-mini .pt-line{ opacity:var(--o,1); transform:none; }
+#ptSplash.pt-mini .pt-trail{ stroke-dashoffset:0; }
+#ptSplash.pt-mini .pt-trail-dot{ opacity:1; }
+#ptSplash.pt-mini .pt-seal{ opacity:1; transform:none; }
+#ptSplash.pt-mini .pt-check{ stroke-dashoffset:0; }
+#ptSplash.pt-mini .pt-doc{ animation:pt-doc-in .4s ease .04s forwards; }
+#ptSplash.pt-mini .pt-wordmark{ animation:pt-word-in .4s ease .1s forwards; }
+#ptSplash.pt-mini .pt-tagline{ opacity:0; }
+#ptSplash.pt-mini .pt-skip{ display:none; }
+
+/* ---- REDUCED MOTION (fades only) ---- */
+#ptSplash.pt-reduced .pt-sheet{ opacity:.5; transform:none; }
+#ptSplash.pt-reduced .pt-line{ opacity:var(--o,1); transform:none; }
+#ptSplash.pt-reduced .pt-trail{ stroke-dashoffset:0; }
+#ptSplash.pt-reduced .pt-trail-dot{ opacity:1; }
+#ptSplash.pt-reduced .pt-check{ stroke-dashoffset:0; }
+#ptSplash.pt-reduced .pt-glow{ opacity:1; }
+#ptSplash.pt-reduced .pt-doc{ transform:none; animation:pt-fade .4s ease .1s forwards; }
+#ptSplash.pt-reduced .pt-seal{ transform:none; animation:pt-fade .4s ease .25s forwards; }
+#ptSplash.pt-reduced .pt-wordmark{ transform:none; animation:pt-fade .4s ease .35s forwards; }
+#ptSplash.pt-reduced .pt-tagline{ animation:pt-fade .4s ease .55s forwards; }
+#ptSplash.pt-reduced .pt-skip{ animation:pt-fade .3s ease .25s forwards; }
+#ptSplash.pt-reduced{ transition:opacity .35s ease; }
+#ptSplash.pt-reduced.pt-exit{ transform:none; filter:none; }
+</style>
+
+<div id="ptSplash" role="status" aria-label="PaperTrail is starting">
+  <div class="pt-stage">
+    <div class="pt-glow" aria-hidden="true"></div>
+    <svg class="pt-logo" viewBox="0 0 132 122" fill="none" aria-hidden="true" focusable="false">
+      <!-- backing sheets -->
+      <rect class="pt-sheet pt-sheet-b" x="50" y="20" width="48" height="82" rx="7" fill="var(--s-card)" stroke="var(--s-line)" stroke-width="2"/>
+      <rect class="pt-sheet pt-sheet-a" x="47" y="17" width="48" height="82" rx="7" fill="var(--s-card)" stroke="var(--s-line)" stroke-width="2"/>
+      <!-- main document with folded corner -->
+      <g class="pt-doc">
+        <path d="M40 14 H74 L88 28 V94 q0 6 -6 6 H40 q-6 0 -6 -6 V20 q0 -6 6 -6 Z" fill="var(--s-card)" stroke="var(--s-line)" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M74 14 V28 H88 Z" fill="var(--s-soft)" stroke="var(--s-line)" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect class="pt-line ln1" x="44" y="42" width="30" height="4.2" rx="2.1" fill="var(--s-accent)"/>
+        <rect class="pt-line ln2" x="44" y="53" width="36" height="4.2" rx="2.1" fill="var(--s-ink2)"/>
+        <rect class="pt-line ln3" x="44" y="64" width="22" height="4.2" rx="2.1" fill="var(--s-ink2)"/>
+      </g>
+      <!-- verification seal -->
+      <g class="pt-seal">
+        <circle cx="80" cy="82" r="14" fill="var(--s-accent)"/>
+        <path class="pt-check" d="M73.5 82 l4.5 4.5 l8 -9.5" fill="none" stroke="var(--s-seal)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <!-- audit trail -->
+      <path class="pt-trail" d="M30 112 H100" stroke="var(--s-accent)" stroke-width="3" stroke-linecap="round"/>
+      <circle class="pt-trail-dot" cx="100" cy="112" r="3.4" fill="var(--s-accent)"/>
+    </svg>
+    <div class="pt-wordmark"><span class="pt-w1">Paper</span><span class="pt-w2">Trail</span></div>
+    <div class="pt-tagline">Keep every agreement clear.</div>
+  </div>
+  <button type="button" class="pt-skip" aria-label="Skip intro and open PaperTrail">Skip</button>
+</div>
+<!-- =================== END PAPERTRAIL LAUNCH SPLASH =================== -->
+
+
 
 <!-- ============================= APP SHELL ============================= -->
 <div id="app">
@@ -1333,133 +1480,223 @@ async function buildPDF(caseId,kind){
   try{
     const c=await getCaseById(caseId);
     const events=(await getTimelineEvents(caseId)).sort((a,b)=>(a.date||'~').localeCompare(b.date||'~'));
-    let ev=(await getEvidence(caseId)).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+    const ev=(await getEvidence(caseId)).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
     const evNum={}; ev.forEach((e,i)=>evNum[e.id]='E'+(i+1));
     const tasks=await getTasks(caseId);
     const userName=await getSetting('userName','');
-    const { jsPDF } = window.jspdf;
-    const doc=new jsPDF({unit:'pt',format:'letter'}); // 612 x 792
-    const W=612,H=792,M=54; let y=M;
-    const ink=[15,23,42], gray=[100,116,139], line=[226,232,240], accent=[47,111,179];
-    let page=1;
-    const footer=()=>{ doc.setFontSize(8); doc.setTextColor(...gray); doc.text('PaperTrail · Organized facts & evidence — not legal advice',M,H-30); doc.text('Page '+page,W-M,H-30,{align:'right'}); };
-    const newPage=()=>{ footer(); doc.addPage(); page++; y=M; };
-    const need=(h)=>{ if(y+h>H-60) newPage(); };
-    const h1=(t)=>{ need(40); doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...ink); doc.text(t,M,y); y+=8; doc.setDrawColor(...accent); doc.setLineWidth(2); doc.line(M,y,M+44,y); y+=20; };
-    const para=(label,text)=>{ if(!text)return; need(30); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...gray); doc.text(label.toUpperCase(),M,y); y+=14; doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...ink); const lines=doc.splitTextToSize(String(text),W-2*M); lines.forEach(ln=>{ need(15); doc.text(ln,M,y); y+=15; }); y+=8; };
-    const kvline=(k,v)=>{ if(!v)return; need(16); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...gray); doc.text(k,M,y); doc.setTextColor(...ink); doc.setFont('helvetica','bold'); doc.text(String(v),W-M,y,{align:'right'}); y+=16; };
+    const { jsPDF }=window.jspdf;
+    const doc=new jsPDF({unit:'pt',format:'letter'}); // 612 x 792 pt
 
-    // COVER
-    const coverFull = (kind==='full'||kind==='attorney');
-    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...accent);
-    doc.text('PAPERTRAIL CASE PACKET',M,y); y+=34;
-    doc.setFontSize(26); doc.setTextColor(...ink); const tl=doc.splitTextToSize(c.title||'Untitled case',W-2*M); tl.forEach(l=>{doc.text(l,M,y);y+=30;}); y+=4;
-    doc.setFontSize(11); doc.setFont('helvetica','normal'); doc.setTextColor(...gray);
-    doc.text((TYPES[c.type]||TYPES.other)[1],M,y); y+=26;
-    doc.setDrawColor(...line); doc.setLineWidth(1); doc.line(M,y,W-M,y); y+=22;
-    kvline('Status',(STATUS_META[c.status]||STATUS_META.active).label);
-    kvline('Business / person',c.businessName);
-    kvline('Disputed amount', c.disputedAmount?money(c.disputedAmount):'');
-    kvline('Desired outcome',c.desiredOutcome);
-    kvline('Created',fmtDate(c.createdAt.slice(0,10)));
-    kvline('Exported',fmtDate(new Date().toISOString().slice(0,10)));
-    if(userName) kvline('Prepared by',userName);
-    y+=12;
-    // disclaimer box
-    need(70); doc.setFillColor(251,240,226); doc.setDrawColor(180,83,9); doc.roundedRect(M,y,W-2*M,64,8,8,'FD');
-    doc.setTextColor(120,53,15); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('IMPORTANT',M+14,y+20);
-    doc.setFont('helvetica','normal'); const dl=doc.splitTextToSize('This packet was created to organize facts, documents, and evidence. It is not legal advice and does not guarantee any outcome. Review with a qualified professional when needed.',W-2*M-28); let dy=y+34; dl.forEach(l=>{doc.text(l,M+14,dy);dy+=12;}); y+=78;
+    /* ---- palette & geometry ---- */
+    const W=612,H=792,M=56,CW=W-2*M;
+    const ink=[17,24,39], gray=[100,116,139], faint=[150,163,184], line=[226,232,240],
+          accent=[47,111,179], crit=[185,28,28], warn=[180,83,9],
+          amber=[180,83,9], amberBg=[251,243,229], zebra=[247,249,252];
+    const TOP=M+10;
+    const ref='PT-'+(((c.id||'').replace(/[^a-z0-9]/gi,'').slice(-6).toUpperCase())||'000000');
+    let y=0, page=1, sectionNo=0;
+    const num=v=>{ const n=parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?null:n; };
+    const dirLabel=k=>{ const d=(typeof DIRECTIONS!=='undefined'?DIRECTIONS:[]).find(x=>x[0]===k); return d?d[1]:''; };
 
-    // SUMMARY (full/attorney/refund/chargeback)
-    if(['full','attorney','refund','chargeback'].includes(kind)){
-      newPage(); h1('One-Page Summary');
-      para('What happened',c.summary);
-      para('Who is involved', [c.businessName,c.contactName].filter(Boolean).join(' · '));
-      kvline('Amount disputed', c.disputedAmount?money(c.disputedAmount):'');
-      kvline('Amount paid', c.amountPaid?money(c.amountPaid):'');
-      kvline('Desired outcome',c.desiredOutcome);
-      kvline('Current status',c.currentStatus);
-      y+=6; para('Key dates', events.slice(0,6).map(e=>fmtDate(e.date,e.isApproximateDate)+' — '+e.title).join('\n'));
-      para('Key evidence', ev.filter(e=>e.importance==='critical'||e.importance==='high').map(e=>evNum[e.id]+' '+e.title).join('\n') || ev.slice(0,5).map(e=>evNum[e.id]+' '+e.title).join('\n'));
+    /* ---- shared drawing helpers ---- */
+    const runHeader=()=>{ doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...faint);
+      const t=doc.splitTextToSize((c.title||'Case Packet').toUpperCase(),330)[0];
+      doc.text(t,M,M-16); doc.text('PAPERTRAIL CASE PACKET',W-M,M-16,{align:'right'});
+      doc.setDrawColor(...line); doc.setLineWidth(.5); doc.line(M,M-10,W-M,M-10); };
+    const addPg=()=>{ doc.addPage(); page++; runHeader(); y=TOP; };
+    const need=h=>{ if(y+h>H-52) addPg(); };
+    const rule=(col,w)=>{ doc.setDrawColor(...(col||line)); doc.setLineWidth(w||.5); doc.line(M,y,M+CW,y); };
+    const section=t=>{ sectionNo++; need(58);
+      doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...accent);
+      doc.text(sectionNo+'.',M,y);
+      doc.setTextColor(...ink); doc.text(t,M+(sectionNo>9?26:20),y); y+=9;
+      rule(accent,1.5); y+=20; };
+    const label=t=>{ need(18); doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...gray); doc.text(t.toUpperCase(),M,y); y+=13; };
+    const para=t=>{ if(t==null||t==='')return; doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...ink);
+      doc.splitTextToSize(String(t),CW).forEach(l=>{ need(14); doc.text(l,M,y); y+=14; }); };
+    const field=(l,v)=>{ if(v==null||v==='')return; label(l); para(v); y+=6; };
+    const kv=(k,v)=>{ if(v==null||v==='')return; need(18);
+      doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...gray); doc.text(k,M,y);
+      doc.setFont('helvetica','bold'); doc.setTextColor(...ink); doc.text(String(v),M+CW,y,{align:'right'});
+      y+=8; rule(line,.4); y+=9; };
+    const bullet=(t,muted)=>{ const ls=doc.splitTextToSize(String(t),CW-16);
+      ls.forEach((l,i)=>{ need(14); if(i===0){ doc.setTextColor(...accent); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text('•',M+2,y); }
+        doc.setTextColor(...(muted?gray:ink)); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text(l,M+16,y); y+=14; }); };
+
+    /* ===================== COVER (page 1) ===================== */
+    doc.setDrawColor(...accent); doc.setLineWidth(3); doc.line(M,72,M+CW,72);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...accent); doc.text('PAPERTRAIL',M,96);
+    doc.setTextColor(...faint); doc.text('CASE PACKET',W-M,96,{align:'right'});
+    let cy=168;
+    doc.setFont('helvetica','bold'); doc.setFontSize(27); doc.setTextColor(...ink);
+    doc.splitTextToSize(c.title||'Untitled case',CW).forEach(l=>{ doc.text(l,M,cy); cy+=31; });
+    cy+=2; doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.setTextColor(...gray);
+    doc.text((TYPES[c.type]||TYPES.other)[1],M,cy); cy+=22;
+    doc.setDrawColor(...line); doc.setLineWidth(1); doc.line(M,cy,M+CW,cy); cy+=24;
+    const meta=[['Reference',ref],['Status',(STATUS_META[c.status]||STATUS_META.active).label],
+      ['Business / person',c.businessName],['Disputed amount',c.disputedAmount?money(c.disputedAmount):''],
+      ['Desired outcome',c.desiredOutcome],['Date opened',c.createdAt?fmtDate(c.createdAt.slice(0,10)):''],
+      ['Date exported',fmtDate(new Date().toISOString().slice(0,10))]];
+    if(userName) meta.push(['Prepared by',userName]);
+    doc.setFontSize(10);
+    meta.forEach(([k,v])=>{ if(v==null||v==='')return;
+      doc.setFont('helvetica','normal'); doc.setTextColor(...gray); doc.text(k,M,cy);
+      doc.setFont('helvetica','bold'); doc.setTextColor(...ink); doc.text(String(v),M+CW,cy,{align:'right'});
+      cy+=10; doc.setDrawColor(...line); doc.setLineWidth(.4); doc.line(M,cy,M+CW,cy); cy+=13; });
+    if(kind==='full'){
+      cy+=12; doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...gray); doc.text('CONTENTS',M,cy); cy+=15;
+      const contents=['Case Summary','Timeline of Events','Evidence Index','Money Summary','Contacts & Parties','Open Questions / Missing Items'];
+      if(ev.some(e=>e.includeInPacket&&e.blobKey&&(e.fileType||'').startsWith('image/'))) contents.push('Evidence Attachments');
+      contents.forEach((s,i)=>{ doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...accent); doc.text((i+1)+'.',M,cy);
+        doc.setFont('helvetica','normal'); doc.setTextColor(...ink); doc.text(s,M+18,cy); cy+=15; });
+    }
+    // disclaimer box, anchored near bottom
+    const bY=648, bH=78;
+    doc.setFillColor(...amberBg); doc.setDrawColor(...amber); doc.setLineWidth(1); doc.roundedRect(M,bY,CW,bH,7,7,'FD');
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...amber); doc.text('IMPORTANT — NOT LEGAL ADVICE',M+16,bY+20);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(90,64,20);
+    doc.splitTextToSize('This packet was created to organize facts, documents, and evidence. It is not legal advice and does not guarantee any outcome. Review with a qualified professional when needed.',CW-32).forEach((l,i)=>doc.text(l,M+16,bY+36+i*12));
+    doc.setFontSize(7.5); doc.setTextColor(...faint);
+    doc.text('Generated on this device by PaperTrail — your data is not uploaded.',M,H-40);
+
+    /* ===================== 1. CASE SUMMARY ===================== */
+    if(['full','attorney','refund','chargeback','complaint'].includes(kind)){
+      addPg(); section('Case Summary');
+      field('What happened',c.summary);
+      field('Who is involved',[c.businessName,c.contactName].filter(Boolean).join(' · '));
+      const sm=[['Amount disputed',c.disputedAmount?money(c.disputedAmount):''],
+        ['Amount paid',c.amountPaid?money(c.amountPaid):''],
+        ['Desired outcome',c.desiredOutcome],['Current status',c.currentStatus],
+        ['Issue started',c.issueStartDate?fmtDate(c.issueStartDate):'']];
+      if(sm.some(([,v])=>v)){ y+=2; sm.forEach(([k,v])=>kv(k,v)); y+=4; }
+      if(events.length) field('Key dates',events.slice(0,6).map(e=>fmtDate(e.date,e.isApproximateDate)+' — '+e.title).join('\n'));
+      if(ev.length){ const keyEv=ev.filter(e=>['critical','high'].includes(e.importance));
+        field('Key evidence',(keyEv.length?keyEv:ev.slice(0,5)).map(e=>evNum[e.id]+'  '+e.title).join('\n')); }
+      if(!c.summary && !events.length && !ev.length) para('No case details have been entered yet.');
     }
 
-    // TIMELINE
-    if(['full','timeline','attorney','chargeback','refund'].includes(kind)){
-      newPage(); h1('Timeline');
-      if(!events.length){ doc.setFontSize(10); doc.setTextColor(...gray); doc.text('No timeline events entered.',M,y); y+=18; }
+    /* ===================== 2. TIMELINE ===================== */
+    if(['full','timeline','attorney','chargeback','refund','complaint'].includes(kind)){
+      addPg(); section('Timeline of Events');
+      if(!events.length) para('No timeline events have been entered for this case.');
       events.forEach(e=>{
-        need(50);
-        doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...accent);
-        doc.text(fmtDate(e.date,e.isApproximateDate)+(e.time?' · '+e.time:''),M,y); y+=15;
-        doc.setTextColor(...ink); doc.setFontSize(11); const tt=doc.splitTextToSize(e.title,W-2*M); tt.forEach(l=>{need(14);doc.text(l,M,y);y+=14;});
-        if(e.description){ doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...gray); const dd=doc.splitTextToSize(e.description,W-2*M); dd.forEach(l=>{need(13);doc.text(l,M,y);y+=13;}); }
+        need(46);
+        doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...accent);
+        doc.text(fmtDate(e.date,e.isApproximateDate)+(e.time?'   '+e.time:''),M,y);
+        if(e.importance==='critical'||e.importance==='high'){ doc.setFontSize(7.5); doc.setTextColor(...(e.importance==='critical'?crit:warn));
+          doc.text(e.importance.toUpperCase(),M+CW,y,{align:'right'}); }
+        y+=15;
+        doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...ink);
+        doc.splitTextToSize(e.title||'(untitled event)',CW).forEach(l=>{ need(14); doc.text(l,M,y); y+=14; });
+        const mb=[dirLabel(e.direction),e.communicationMethod,e.peopleInvolved&&('With: '+e.peopleInvolved)].filter(Boolean).join('   ·   ');
+        if(mb){ doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...gray);
+          doc.splitTextToSize(mb,CW).forEach(l=>{ need(12); doc.text(l,M,y); y+=12; }); }
+        if(e.description){ doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...ink);
+          doc.splitTextToSize(e.description,CW).forEach(l=>{ need(13); doc.text(l,M,y); y+=13; }); }
         const refs=(e.evidenceIds||[]).filter(id=>evNum[id]).map(id=>evNum[id]).join(', ');
-        if(refs){ doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...accent); doc.text('Evidence: '+refs,M,y); y+=13; }
-        y+=8; doc.setDrawColor(...line); doc.setLineWidth(.5); doc.line(M,y-4,W-M,y-4);
+        if(refs){ need(13); doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...accent); doc.text('Supporting evidence:  '+refs,M,y); y+=13; }
+        y+=7; rule(line,.5); y+=9;
       });
     }
 
-    // EVIDENCE INDEX
-    if(['full','attorney','chargeback','index','refund'].includes(kind) && ev.length){
-      newPage(); h1('Evidence Index');
-      doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...gray);
-      doc.text('#',M,y); doc.text('TITLE',M+34,y); doc.text('TYPE',M+260,y); doc.text('DATE',M+360,y); doc.text('IMP.',M+450,y); y+=6;
-      doc.setDrawColor(...line); doc.line(M,y,W-M,y); y+=14;
-      ev.forEach(e=>{ need(16); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...accent); doc.text(evNum[e.id],M,y);
-        doc.setFont('helvetica','normal'); doc.setTextColor(...ink); doc.text(doc.splitTextToSize(e.title,210)[0],M+34,y);
-        doc.setTextColor(...gray); doc.setFontSize(8.5); doc.text((e.type||'').slice(0,16),M+260,y); doc.text(e.evidenceDate?fmtDate(e.evidenceDate):'—',M+360,y); doc.text((e.importance||'').slice(0,4),M+450,y); y+=15; });
+    /* ===================== 3. EVIDENCE INDEX ===================== */
+    if(['full','attorney','chargeback','index','refund','complaint'].includes(kind) && ev.length){
+      addPg(); section('Evidence Index');
+      const evHead=()=>{ doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...gray);
+        doc.text('#',M,y); doc.text('TITLE',M+36,y); doc.text('TYPE',M+250,y); doc.text('DATE',M+346,y);
+        doc.text('IMPORTANCE',M+CW,y,{align:'right'}); y+=7; rule(line,.8); y+=13; };
+      evHead();
+      ev.forEach((e,idx)=>{
+        if(y+16>H-52){ addPg(); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text('Evidence Index (continued)',M,y); y+=18; evHead(); }
+        if(idx%2===1){ doc.setFillColor(...zebra); doc.rect(M-4,y-10,CW+8,16,'F'); }
+        doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...accent); doc.text(evNum[e.id],M,y);
+        doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...ink); doc.text(doc.splitTextToSize(e.title||'',206)[0],M+36,y);
+        doc.setFontSize(8.5); doc.setTextColor(...gray);
+        doc.text((e.type||'').slice(0,18),M+250,y);
+        doc.text(e.evidenceDate?fmtDate(e.evidenceDate):'—',M+346,y);
+        doc.setTextColor(...(e.importance==='critical'?crit:gray)); doc.text(e.importance||'—',M+CW,y,{align:'right'});
+        y+=16;
+      });
+      y+=2; rule(line,.8); y+=10;
+      doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...faint);
+      doc.text(ev.length+' evidence item'+(ev.length===1?'':'s')+' on file. Images are reproduced in the Evidence Attachments section.',M,y); y+=12;
     }
 
-    // MONEY
+    /* ===================== 4. MONEY SUMMARY ===================== */
     if(kind==='full'){
-      newPage(); h1('Money Summary');
-      kvline('Amount paid', c.amountPaid?money(c.amountPaid):'');
-      kvline('Amount disputed', c.disputedAmount?money(c.disputedAmount):'');
-      kvline('Refund requested', c.refundRequested?money(c.refundRequested):'');
-      const related=ev.filter(e=>e.relatedAmount).map(e=>evNum[e.id]+': '+money(e.relatedAmount)+' — '+e.title);
-      if(related.length){ y+=6; para('Amounts noted on evidence', related.join('\n')); }
+      addPg(); section('Money Summary');
+      const ml=[['Amount paid',c.amountPaid],['Amount disputed',c.disputedAmount],['Refund requested',c.refundRequested]];
+      let anyM=false; ml.forEach(([k,v])=>{ if(v){ anyM=true; kv(k,money(v)); } });
+      if(!anyM) para('No monetary amounts have been entered for this case.');
+      const related=ev.filter(e=>num(e.relatedAmount)!=null);
+      if(related.length){ y+=10; label('Amounts noted on evidence');
+        let sum=0; related.forEach(e=>{ const a=num(e.relatedAmount)||0; sum+=a; need(16);
+          doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...gray); doc.text(evNum[e.id]+'  '+(e.title||''),M,y);
+          doc.setFont('helvetica','bold'); doc.setTextColor(...ink); doc.text(money(a),M+CW,y,{align:'right'}); y+=8; rule(line,.4); y+=9; });
+        need(18); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...ink);
+        doc.text('Sum of amounts noted on evidence',M,y); doc.text(money(sum),M+CW,y,{align:'right'}); y+=14;
+        doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...faint);
+        doc.text('Arithmetic total of the amounts entered on the evidence items above.',M,y); y+=14; }
 
-      h1('Contacts / Parties');
-      kvline('Business / person',c.businessName); kvline('Contact name',c.contactName);
-      kvline('Phone',c.phone); kvline('Email',c.email); kvline('Website',c.website);
-      kvline('Address',c.address); kvline('Account / order / invoice #',c.accountNumber);
+      /* ===================== 5. CONTACTS ===================== */
+      section('Contacts & Parties');
+      const contacts=[['Business / person',c.businessName],['Contact name',c.contactName],['Phone',c.phone],
+        ['Email',c.email],['Website',c.website],['Address',c.address],['Account / order / invoice #',c.accountNumber]];
+      if(contacts.some(([,v])=>v)) contacts.forEach(([k,v])=>kv(k,v)); else para('No contact details have been entered for this case.');
 
-      h1('Open Questions / Missing Items');
-      if(c.openItems&&c.openItems.length){ c.openItems.forEach(i=>{ need(15); doc.setFontSize(10); doc.setTextColor(...ink); doc.text('• '+i,M,y); y+=15; }); }
-      else { doc.setFontSize(10); doc.setTextColor(...gray); doc.text('None listed.',M,y); y+=15; }
+      /* ===================== 6. OPEN QUESTIONS ===================== */
+      section('Open Questions / Missing Items');
+      if(c.openItems&&c.openItems.length) c.openItems.forEach(i=>bullet(i)); else para('No open items have been listed.');
       const openTasks=tasks.filter(t=>t.status!=='done');
-      if(openTasks.length){ y+=6; doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...gray); doc.text('OPEN FOLLOW-UPS',M,y); y+=14; openTasks.forEach(t=>{ need(14); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text('• '+t.title+(t.dueDate?' (due '+fmtDate(t.dueDate)+')':''),M,y); y+=14; }); }
-    }
+      if(openTasks.length){ y+=10; label('Open follow-ups'); openTasks.forEach(t=>bullet(t.title+(t.dueDate?'   (due '+fmtDate(t.dueDate)+')':''),true)); }
 
-    // ATTACHMENTS (images) for full packet
-    if(kind==='full'){
+      /* ===================== 7. EVIDENCE ATTACHMENTS ===================== */
       const imgs=ev.filter(e=>e.includeInPacket && e.blobKey && (e.fileType||'').startsWith('image/'));
-      for(const e of imgs){
-        const b=await getOne('blobs',e.blobKey); if(!b) continue;
-        const dataUrl=await blobToDataURL(b.blob);
-        const dims=await imgDims(dataUrl);
-        newPage(); h1('Attachment '+evNum[e.id]);
-        doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text(e.title,M,y); y+=15;
-        doc.setFontSize(9); doc.setTextColor(...gray); doc.text([e.type, e.evidenceDate?fmtDate(e.evidenceDate):''].filter(Boolean).join(' · '),M,y); y+=8;
-        if(e.description){ const dd=doc.splitTextToSize(e.description,W-2*M); dd.forEach(l=>{doc.text(l,M,y);y+=12;}); }
-        y+=6;
-        const maxW=W-2*M, maxH=H-y-70; let w=dims.w,h=dims.h; const ratio=Math.min(maxW/w,maxH/h,1); w*=ratio; h*=ratio;
-        try{ doc.addImage(dataUrl,'JPEG',M,y,w,h); }catch(_){ try{ doc.addImage(dataUrl,'PNG',M,y,w,h); }catch(__){} }
-        y+=h+10;
+      if(imgs.length){
+        addPg(); section('Evidence Attachments');
+        para('Each image below is reproduced as stored in the app and labelled with its evidence ID.');
+        for(const e of imgs){
+          const b=await getOne('blobs',e.blobKey); if(!b) continue;
+          const dataUrl=await blobToDataURL(b.blob); const dims=await imgDims(dataUrl);
+          addPg();
+          doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...accent); doc.text('EXHIBIT '+evNum[e.id],M,y+4); y+=24;
+          doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(...ink);
+          doc.splitTextToSize(e.title||'(untitled)',CW).forEach(l=>{ doc.text(l,M,y); y+=15; });
+          const mb=[e.type,e.evidenceDate?fmtDate(e.evidenceDate):'',e.importance&&('Importance: '+e.importance)].filter(Boolean).join('   ·   ');
+          if(mb){ doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...gray); doc.text(mb,M,y); y+=14; }
+          const le=events.filter(x=>(x.evidenceIds||[]).includes(e.id)).map(x=>fmtDate(x.date,x.isApproximateDate)+' '+x.title);
+          if(le.length){ doc.setFontSize(9); doc.setTextColor(...gray); doc.splitTextToSize('Linked to: '+le.join('; '),CW).forEach(l=>{ doc.text(l,M,y); y+=12; }); }
+          if(e.source){ doc.setFontSize(9); doc.setTextColor(...gray); doc.splitTextToSize('Source: '+e.source,CW).forEach(l=>{ doc.text(l,M,y); y+=12; }); }
+          if(e.description){ doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...ink); doc.splitTextToSize(e.description,CW).forEach(l=>{ doc.text(l,M,y); y+=13; }); }
+          y+=8; rule(line,.5); y+=12;
+          const availTop=y, availH=(H-58)-availTop, availW=CW;
+          let w=dims.w, h=dims.h; const r=Math.min((availW-16)/w,(availH-16)/h,1); w=w*r; h=h*r;
+          const fw=w+16, fh=h+16, fx=M+(availW-fw)/2, fy=availTop;
+          doc.setDrawColor(...line); doc.setLineWidth(1); doc.setFillColor(252,253,255); doc.roundedRect(fx,fy,fw,fh,4,4,'FD');
+          try{ doc.addImage(dataUrl,'JPEG',fx+8,fy+8,w,h); }catch(_){ try{ doc.addImage(dataUrl,'PNG',fx+8,fy+8,w,h); }catch(__){} }
+        }
       }
-      // PDFs listed (V1: list, don't embed)
+      // PDFs referenced (V1: listed, not embedded)
       const pdfs=ev.filter(e=>e.includeInPacket && (e.fileType||'').includes('pdf'));
-      if(pdfs.length){ newPage(); h1('Attached PDF Files'); doc.setFontSize(9.5); doc.setTextColor(...gray); doc.text('These PDF files are stored in the app and referenced here by name:',M,y); y+=18; pdfs.forEach(e=>{ need(15); doc.setTextColor(...ink); doc.setFontSize(10); doc.text('• '+evNum[e.id]+'  '+(e.fileName||e.title),M,y); y+=15; }); }
+      if(pdfs.length){ addPg(); section('Attached PDF Files');
+        para('These PDF documents are stored in the app and referenced here by evidence ID and filename.'); y+=4;
+        pdfs.forEach(e=>bullet(evNum[e.id]+'   '+(e.fileName||e.title||''))); }
     }
 
-    footer();
+    /* ---- second pass: numbered footer on every content page ---- */
+    const total=doc.getNumberOfPages();
+    for(let p=2;p<=total;p++){ doc.setPage(p);
+      doc.setDrawColor(...line); doc.setLineWidth(.5); doc.line(M,H-44,M+CW,H-44);
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...faint);
+      doc.text('PaperTrail · '+ref+' · Organized facts & evidence — not legal advice',M,H-32);
+      doc.text('Page '+p+' of '+total,M+CW,H-32,{align:'right'}); }
+
     const fname='PaperTrail-'+(c.title||'Case').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')+'-'+new Date().toISOString().slice(0,10)+'.pdf';
     doc.save(fname);
-    // record export
     c.packetExports=c.packetExports||[]; c.packetExports.push({id:uid('exp'),caseId,type:(PACKETS.find(p=>p[0]===kind)||['',kind])[1],exportedAt:now(),filename:fname});
     await updateCase(c);
     toast('PDF exported'); if(App.tab==='detail') renderDetail();
-  }catch(err){ console.error(err); toast('PDF export failed. Try fewer/large images.'); }
+  }catch(err){ console.error(err); toast('PDF export failed. Try fewer or smaller images.'); }
 }
 function blobToDataURL(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(blob); }); }
 function imgDims(url){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res({w:i.naturalWidth,h:i.naturalHeight}); i.onerror=()=>res({w:600,h:400}); i.src=url; }); }
@@ -1499,7 +1736,7 @@ async function renderSettings(){
     <p class="tiny muted center mt">PaperTrail v1.0 · Organize the proof. Export the facts.</p>
     <div style="height:20px"></div>`;
 }
-async function toggleDark(){ App.theme = App.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=App.theme; document.querySelector('meta[name=theme-color]').content = App.theme==='dark'?'#0A0F1A':'#0F172A'; await setSetting('theme',App.theme); renderSettings(); }
+async function toggleDark(){ App.theme = App.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=App.theme; try{ localStorage.setItem('papertrail_theme',App.theme); }catch(_){} document.querySelector('meta[name=theme-color]').content = App.theme==='dark'?'#0A0F1A':'#0F172A'; await setSetting('theme',App.theme); renderSettings(); }
 
 async function exportBackup(){
   try{
@@ -1545,11 +1782,78 @@ async function deleteAllData(){
   catch(err){ document.getElementById('app').innerHTML='<div class="empty" style="padding-top:120px"><div class="ico" style="font-size:28px">⚠️</div><h3>Storage unavailable</h3><p>PaperTrail needs on-device storage (IndexedDB), which is blocked in this browser. Try a normal (non-private) window.</p></div>'; return; }
   App.theme = await getSetting('theme','light');
   document.documentElement.dataset.theme=App.theme;
+  try{ localStorage.setItem('papertrail_theme',App.theme); }catch(_){} // mirror for the launch splash (read synchronously before IndexedDB is ready)
   document.querySelector('meta[name=theme-color]').content = App.theme==='dark'?'#0A0F1A':'#0F172A';
   go('cases');
   const onboarded=await getSetting('onboarded',false);
   if(!onboarded) showOnboarding();
 })();
 </script>
+<script id="pt-splash-js">
+/* ===== PaperTrail launch splash control =====
+   Replay the full intro:   add ?intro=true to the URL
+   Reset so it shows again:  localStorage.removeItem('papertrail_intro_seen')
+   Change the tagline:       edit PT_TAGLINE below
+   First launch  -> full animated intro (~2.5s), then fades into the app.
+   Returning     -> brief 0.65s logo fade.
+   Reduced motion-> simple fades only, shorter.
+*/
+(function(){
+  var PT_TAGLINE = 'Keep every agreement clear.'; /* <-- edit tagline here */
+  var KEY = 'papertrail_intro_seen';
+  var el = document.getElementById('ptSplash');
+  if(!el){ return; }
+
+  /* Match the app's saved theme (mirrored to localStorage); else OS; else light. */
+  var theme = null;
+  try{ theme = localStorage.getItem('papertrail_theme'); }catch(e){}
+  if(theme !== 'dark' && theme !== 'light'){
+    theme = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  el.setAttribute('data-splash-theme', theme);
+
+  var tagEl = el.querySelector('.pt-tagline');
+  if(tagEl){ tagEl.textContent = PT_TAGLINE; }
+
+  var params = new URLSearchParams(location.search);
+  var force  = params.get('intro') === 'true';
+  var seen   = false;
+  try{ seen = localStorage.getItem(KEY) === 'true'; }catch(e){}
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var mode = force ? 'full' : (seen ? 'mini' : 'full');
+  if(reduce && mode !== 'mini'){ mode = 'reduced'; }
+  el.classList.add('pt-' + mode);
+
+  var HOLD = { full:2450, reduced:1500, mini:650 }[mode];
+  var done = false, removed = false, timer;
+
+  function remove(){
+    if(removed){ return; } removed = true;
+    if(el && el.parentNode){ el.parentNode.removeChild(el); }
+  }
+  function onTransitionEnd(ev){
+    if(ev.target === el && ev.propertyName === 'opacity'){ remove(); }
+  }
+  function onKey(e){
+    if(e.key === 'Escape'){ if(timer){ clearTimeout(timer); } finish(); }
+  }
+  function finish(){
+    if(done){ return; } done = true;
+    try{ localStorage.setItem(KEY, 'true'); }catch(e){}
+    document.removeEventListener('keydown', onKey, true);
+    el.addEventListener('transitionend', onTransitionEnd);
+    el.classList.add('pt-exit');
+    setTimeout(remove, 800); /* fallback if transitionend never fires */
+  }
+
+  timer = setTimeout(finish, HOLD);
+
+  var skip = el.querySelector('.pt-skip');
+  if(skip){ skip.addEventListener('click', function(){ if(timer){ clearTimeout(timer); } finish(); }); }
+  document.addEventListener('keydown', onKey, true);
+})();
+</script>
+
 </body>
 </html>
